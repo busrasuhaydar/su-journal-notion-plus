@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   BookOpen, CalendarDays, CalendarHeart, CalendarPlus, CheckSquare, Files, FolderHeart, Gem, Home, Images, Landmark, Lightbulb, ListPlus,
-  LogOut, Megaphone, Pin, Plus, Search, Settings, Sparkles, Users, X, type LucideIcon, BellRing, NotebookPen, NotebookTabs, Inbox, Frame, BriefcaseBusiness, Hash,
+  LayoutTemplate, LogOut, Megaphone, Pin, Plus, Search, Settings, Sparkles, Users, X, type LucideIcon, BellRing, NotebookPen, NotebookTabs, Inbox, Frame, BriefcaseBusiness, Hash,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { getPref, setPref } from '../lib/prefs';
@@ -14,6 +14,7 @@ import { useEditors } from '../components/Editors';
 import { useToast } from '../components/ui';
 import { QuickLinks } from '../components/QuickLinks';
 import { SideTree } from '../components/SideTree';
+import { openNewTemplate } from '../lib/templates';
 import { ChevronDown, ChevronRight, FolderPlus, PinOff, Trash2 } from 'lucide-react';
 import { useProfile } from '../lib/data';
 import { useFavorites, usePrefsWriter, type NavRef } from '../lib/ui';
@@ -196,6 +197,7 @@ export function CreateSheet({ onClose }: { onClose: () => void }) {
     ['Reminder', 'Recurring', BellRing, () => openTask({ due_date: today, rrule: 'FREQ=DAILY' })],
     ['Post', 'Social media', Megaphone, () => openPost({})],
     ['Journal note', 'Today’s page', NotebookPen, () => nav(`/day/${today}`)],
+    ['Template', 'Make your own', LayoutTemplate, () => openNewTemplate()],
     ['Search', 'Everywhere', Search, openSearch],
   ];
   return (

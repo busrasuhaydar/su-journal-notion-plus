@@ -1838,3 +1838,8 @@ button.db-rel { cursor: pointer; }
 .tpl-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 14px; margin-bottom: 10px; border-radius: 14px; background: linear-gradient(135deg, rgba(255,79,168,.14), rgba(156,114,240,.14)); border: 1px solid rgba(212,42,134,.3); font-size: 13.5px; }
 .tpl-banner > span { flex: 1 1 220px; }
 .tpl-banner svg { color: var(--pink-d); flex: none; }
+.nt-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.nt-kind { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1.5px solid var(--glass-edge); background: rgba(255,255,255,.55); font: inherit; color: inherit; cursor: pointer; }
+.nt-kind small { color: var(--ink-500, #8c6c80); font-size: 12px; }
+.nt-kind.on { border-color: var(--pink-d); background: rgba(255,79,168,.1); }
+.st-btn { border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }

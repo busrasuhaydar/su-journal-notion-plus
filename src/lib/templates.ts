@@ -259,6 +259,9 @@ export async function applyOppTasks(oppId: string, snap: OppSnap, deadline?: str
 /** Sayfa şablonunu uygulanabilir PageSnap'e çevirir (başlık/simge yoksa şablon adı/simgesi). */
 export const pageSnapOf = (t: Template): PageSnap => { const c = t.content as PageSnap; return { ...c, title: c.title || t.name, icon: c.icon || t.icon || '📄', blocks: c.blocks ?? [] }; };
 
+/** Her yerden yeni şablon aç (Shell'deki NewTemplateHost dinler). */
+export const openNewTemplate = (kind?: TemplateKind, type?: string) => document.dispatchEvent(new CustomEvent('su:new-template', { detail: { kind, type } }));
+
 export const summary = (t: Template): string => {
   const c = t.content as PageSnap & ProjectSnap & OppSnap & IdeaSnap;
   const n = (s: PageSnap): number => s.blocks.length + (s.children ?? []).reduce((a, k) => a + n(k), 0);

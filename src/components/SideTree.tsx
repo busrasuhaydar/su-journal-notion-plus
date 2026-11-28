@@ -7,7 +7,7 @@ import { ChevronDown, ChevronRight, FilePlus2, FolderTree, Plus } from 'lucide-r
 import { pageHref, useAllPages, useProfile, useProjects } from '../lib/data';
 import { supabase } from '../lib/supabase';
 import { usePrefsWriter } from '../lib/ui';
-import { insertPageTree, pageSnapOf, type PageSnap } from '../lib/templates';
+import { insertPageTree, openNewTemplate, pageSnapOf, useTemplates, type PageSnap } from '../lib/templates';
 import { useToast } from './ui';
 import { RecordMenu } from './RecordMenu';
 import { TemplatePicker } from './TemplateUI';
@@ -24,6 +24,7 @@ export function SideTree({ onNavigate, compact }: { onNavigate?: () => void; com
   const nav = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
+  const myTpls = useTemplates().data ?? [];
   const [picker, setPicker] = useState<{ project_id: string | null; parent_id: string | null } | null>(null);
   const openPrefs = profile.data?.ui_prefs?.tree_open ?? {};
   const list = useMemo(() => (pages.data ?? []).filter((p) => !p.journal_day) as Row[], [pages.data]);
@@ -98,6 +99,11 @@ export function SideTree({ onNavigate, compact }: { onNavigate?: () => void; com
           </div>
         ))}
       </>}
+      {header('sec:templates', 'Templates', () => openNewTemplate(), 'New template')}
+      {isOpen('sec:templates') && (myTpls.length ? myTpls.filter((t) => t.kind === 'page').map((t) => (
+        <div key={t.id} className="st-row" style={{ paddingLeft: 22 }}>
+          <button type="button" className="st-link st-btn" title={`New page from “${t.name}”`} onClick={() => void create({ project_id: null, parent_id: null }, pageSnapOf(t))}><span className="st-i">{t.icon ?? '📄'}</span><span className="st-t">{t.name}</span></button>
+        </div>)) : <p className="small muted st-empty">Make your own with the button above.</p>)}
       {picker && <TemplatePicker kind="page" title="New page" blankLabel="Blank page" onClose={() => setPicker(null)}
         onBlank={() => create(picker)} onPick={(t) => create(picker, pageSnapOf(t))} />}
     </div>

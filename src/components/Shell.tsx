@@ -21,6 +21,7 @@ import { QuickSearch } from './QuickSearch';
 import { OfflineBadge } from './OfflineBadge';
 import { QuickLinks } from './QuickLinks';
 import { SideTree } from './SideTree';
+import { NewTemplateHost } from '../pages/settings/Templates';
 
 function useNow() {
   const [now, setNow] = useState(() => new Date());
@@ -184,6 +185,7 @@ function ShellInner() {
       <Dock />
       <BoxOverlay />
       <ContextMenuLayer />
+      <NewTemplateHost />
       {deskNew && <CreateSheet onClose={() => setDeskNew(false)} />}
     </div>
   );

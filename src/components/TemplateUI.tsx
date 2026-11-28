@@ -1,9 +1,9 @@
 // Şablon seçici ve "şablon olarak kaydet" penceresi. Tüm türler (günlük, proje, fırsat, fikir, sayfa) aynı bileşenleri kullanır.
 import { useState, type FormEvent } from 'react';
-import { BookmarkPlus, FilePlus2, Settings2, Star, Trash2 } from 'lucide-react';
+import { BookmarkPlus, FilePlus2, Plus, Settings2, Star, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ConfirmButton, Dialog, Field, useToast } from './ui';
-import { KIND_LABEL, summary, useDefaultTemplate, useTemplateMutations, useTemplatesFor, type DefaultKey, type Snap, type Template, type TemplateKind } from '../lib/templates';
+import { KIND_LABEL, openNewTemplate, summary, useDefaultTemplate, useTemplateMutations, useTemplatesFor, type DefaultKey, type Snap, type Template, type TemplateKind } from '../lib/templates';
 
 /** Şablonları kullanıcının verdiği kategoriye göre gruplar (kategorisizler başta, sıra korunur). */
 export function groupByCategory(list: Template[]): [string, Template[]][] {
@@ -53,7 +53,7 @@ export function TemplatePicker({ kind, ctx, title, onPick, onBlank, blankLabel =
         <h3 className="tpl-h">Built-in</h3>
         {groupByCategory(builtin).map(([cat, list]) => <div key={cat || '_'}>{cat && <h4 className="tpl-cat">{cat}</h4>}<div className="tpl-grid">{list.map((t) => <Card key={t.id} t={t} mine={false} isDefault={defId === t.id} onPick={() => run(() => onPick(t))} onDefault={offerDefault ? () => def.set(dk, defId === t.id ? null : t.id) : undefined} />)}</div></div>)}
       </div>
-      <div className="foot"><Link className="btn btn-ghost btn-sm" to="/settings#templates" onClick={onClose}><Settings2 size={14} />Manage templates</Link><button type="button" className="btn btn-ghost" onClick={onClose}>Close</button></div>
+      <div className="foot"><span className="row" style={{ gap: 6 }}><button type="button" className="btn btn-glass btn-sm" onClick={() => { onClose(); openNewTemplate(kind); }}><Plus size={14} />New template</button><Link className="btn btn-ghost btn-sm" to="/settings#templates" onClick={onClose}><Settings2 size={14} />Manage</Link></span><button type="button" className="btn btn-ghost" onClick={onClose}>Close</button></div>
     </Dialog>
   );
 }

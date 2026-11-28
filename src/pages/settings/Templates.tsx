@@ -5,7 +5,7 @@ import { useAllPages } from '../../lib/data';
 import { groupByCategory } from '../../components/TemplateUI';
 import { BookmarkPlus, Copy, LayoutTemplate, PenLine, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { ConfirmButton, Dialog, Field, useToast } from '../../components/ui';
-import { BUILTIN_TEMPLATES, KIND_LABEL, KIND_ORDER, KIND_PLURAL, summary, useDefaultTemplate, useTemplateDrafts, useTemplateMutations, useTemplates, type DefaultKey, type IdeaSnap, type OppSnap, type PageSnap, type ProjectSnap, type Template, type TemplateKind } from '../../lib/templates';
+import { BUILTIN_TEMPLATES, KIND_LABEL, KIND_ORDER, KIND_PLURAL, summary, useDefaultTemplate, openNewTemplate, useTemplateDrafts, useTemplateMutations, useTemplates, type DefaultKey, type IdeaSnap, type OppSnap, type PageSnap, type ProjectSnap, type Template, type TemplateKind } from '../../lib/templates';
 import { IDEA_CATEGORY_LABEL } from '../../lib/types';
 
 const WHERE: Record<TemplateKind, string> = {
@@ -35,12 +35,7 @@ export function TemplateSettings() {
   const copy = async (t: Template) => {
     try { await mut.save({ kind: t.kind, name: t.builtin ? t.name : `${t.name} (copy)`, icon: t.icon, description: t.description, content: t.content }); toast.ok(t.builtin ? 'Copied to your templates. Edit it freely ✦' : 'Template duplicated'); } catch (x) { toast.fail(x); }
   };
-  async function create() {
-    try {
-      const t = await mut.save({ kind, name: 'New template', icon: kind === 'project' ? '✦' : kind === 'opportunity' ? '📣' : kind === 'idea' ? '💡' : '📄', description: null, content: kind === 'page' ? { blocks: [] } : {} });
-      if (kind === 'page') { const id = await drafts.open(t); nav(`/pages/${id}`); } else setEdit(t);
-    } catch (x) { toast.fail(x); }
-  }
+  const create = () => openNewTemplate(kind);
   async function design(t: Template) { try { const id = await drafts.open(t); nav(`/pages/${id}`); } catch (x) { toast.fail(x); } }
   void pages;
   const row = (t: Template) => (
@@ -75,7 +70,7 @@ export function TemplateSettings() {
 
 const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 
-function EditTemplate({ t, onClose }: { t: Template; onClose: () => void }) {
+export function EditTemplate({ t, onClose }: { t: Template; onClose: () => void }) {
   const mut = useTemplateMutations();
   const toast = useToast();
   const c = t.content as PageSnap & ProjectSnap & OppSnap & IdeaSnap;
@@ -130,5 +125,61 @@ function EditTemplate({ t, onClose }: { t: Template; onClose: () => void }) {
         <div className="foot"><span /><div className="row"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} onClick={save}>Save</button></div></div>
       </div>
     </Dialog>
+  );
+}
+
+const KIND_HELP: Record<TemplateKind, string> = {
+  page: 'Blocks, headings, to-dos, images, subpages. Works everywhere, journal days included.',
+  project: 'A project with its starter pages and tasks.',
+  opportunity: 'Required documents and preparation tasks for an application.',
+  idea: 'A title, category and a ready-to-fill body.',
+};
+const KIND_ICON: Record<TemplateKind, string> = { page: '📄', project: '✦', opportunity: '📣', idea: '💡' };
+
+/** "Yeni şablon" penceresi: nereden açılırsa açılsın aynı. Ad, tür (kendi kelimen), neyi oluşturacağı; sonra tasarla. */
+export function NewTemplateHost() {
+  const [open, setOpen] = useState<{ kind?: TemplateKind; type?: string } | null>(null);
+  const [edit, setEdit] = useState<Template | null>(null);
+  const nav = useNavigate();
+  const mut = useTemplateMutations();
+  const drafts = useTemplateDrafts();
+  const toast = useToast();
+  const q = useTemplates();
+  const [kind, setKind] = useState<TemplateKind>('page');
+  const [name, setName] = useState('');
+  const [icon, setIcon] = useState('📄');
+  const [type, setType] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const h = (e: Event) => { const d = (e as CustomEvent<{ kind?: TemplateKind; type?: string }>).detail ?? {}; setKind(d.kind ?? 'page'); setIcon(KIND_ICON[d.kind ?? 'page']); setName(''); setType(d.type ?? ''); setOpen(d); };
+    document.addEventListener('su:new-template', h);
+    return () => document.removeEventListener('su:new-template', h);
+  }, []);
+  const types = [...new Set((q.data ?? []).map((x) => x.category).filter(Boolean))] as string[];
+  async function go() {
+    if (!name.trim()) return toast.fail(new Error('Give the template a name.'));
+    setBusy(true);
+    try {
+      const t = await mut.save({ kind, name, icon, description: null, category: type || null, content: kind === 'page' ? { blocks: [] } : {} });
+      setOpen(null);
+      if (kind === 'page') { const id = await drafts.open(t); nav(`/pages/${id}`); } else setEdit(t);
+    } catch (x) { toast.fail(/templates/.test(String((x as Error)?.message)) ? new Error('Couldn’t save: apply migration 0022_templates.sql first.') : x); } finally { setBusy(false); }
+  }
+  return (
+    <>
+      {open && (
+        <Dialog title="New template" onClose={() => setOpen(null)}>
+          <form onSubmit={(e) => { e.preventDefault(); void go(); }} style={{ display: 'grid', gap: 12 }}>
+            <Field label="Name"><input id="nt-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="e.g. Weekly review" /></Field>
+            <Field label="Type (your own word, optional)"><input id="nt-type" className="input" list="nt-types" value={type} onChange={(e) => setType(e.target.value)} maxLength={40} placeholder="e.g. Journal, Client brief, Studio" /><datalist id="nt-types">{types.map((c) => <option key={c} value={c} />)}</datalist></Field>
+            <div className="field"><span>It creates a…</span>
+              <div className="nt-kinds">{KIND_ORDER.map((k) => <button type="button" key={k} className={`nt-kind${kind === k ? ' on' : ''}`} aria-pressed={kind === k} onClick={() => { setKind(k); setIcon(KIND_ICON[k]); }}><b>{KIND_ICON[k]} {KIND_LABEL[k]}</b><small>{KIND_HELP[k]}</small></button>)}</div>
+            </div>
+            <div className="foot"><span /><div className="row"><button type="button" className="btn btn-ghost" onClick={() => setOpen(null)}>Cancel</button><button className="btn btn-primary" disabled={busy}><Plus size={15} />{kind === 'page' ? 'Create and design' : 'Create'}</button></div></div>
+          </form>
+        </Dialog>
+      )}
+      {edit && <EditTemplate t={edit} onClose={() => setEdit(null)} />}
+    </>
   );
 }
