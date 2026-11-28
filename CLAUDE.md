@@ -68,3 +68,9 @@ English-only copy of the Turkish crystal journal (`~/Desktop/Su Kristal Defter`)
 - Speed: signed file links are batched (`createSignedUrls`) and kept 6 days on the device (`localStorage su:signed`, 7-day links) so images come from the browser cache; the artwork viewer shows the CDN's resized image (`displayUrl` in `src/lib/nft.ts`, ~60 KB) instead of the IPFS original, and preloads ±2 neighbours. Originals are still used for save / copy / share.
 - Artwork viewer text sits on a near-opaque frosted pane (`.lb .lb-card` at the end of crystal.css) so it is always readable.
 - NFT images are stored in this site: `public/nft/full/` (full resolution; files above 4K capped at 3840 px) and `public/nft/thumb/` (480 px), paths in `collections.json` (`lf`, `lt`), made by `scripts/fetch_nft_images.py` (re-run to add new artworks). `useNfts` swaps them in (`thumb`, `full`); the remote originals stay for Save original / share. The service worker keeps every viewed image on the device (cache-first `su-img-v1`, also storage images keyed without their token).
+
+## Copies & live sites (same code, same Supabase data)
+- `~/Desktop/su magical journal1` (this folder, working copy) → `busrasuhaydar/su-journal-notion-plus` → https://busrasuhaydar.github.io/su-journal-notion-plus/
+- `~/Desktop/su magical journal2` → `busrasuhaydar/su-magical-journal2` → https://busrasuhaydar.github.io/su-magical-journal2/
+- `~/Desktop/Su Crystal Journal EN` → `justssu/su-crystal-journal-en` (push with `gh auth switch -u justssu`) → https://justssu.github.io/su-crystal-journal-en/
+- Work here, then copy to the others with `rsync -a --exclude node_modules --exclude dist --exclude .git --exclude .claude --exclude CLAUDE.md` and push each repo.
