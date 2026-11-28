@@ -63,7 +63,7 @@ export default function ProjectsPage() {
               </div>
               <div className="prog"><b style={{ width: `${pr?.progress ?? 0}%`, background: `linear-gradient(90deg, ${p.color}88, ${p.color})` }} /></div>
               <div className="row small muted" style={{ gap: 10 }}>
-                <span className="chip">{PROJECT_STATUS_LABEL[p.status]}</span>{isCollectionProject(p) && <Link className="chip chip-on-soft" to={`/collections/${p.slug.replace('koleksiyon-', '')}`} onClick={(e) => e.stopPropagation()}>🖼️ Open collection</Link>}<span>{PRIORITY_LABEL[p.priority]} öncelik</span>
+                <span className="chip">{PROJECT_STATUS_LABEL[p.status]}</span>{isCollectionProject(p) && <Link className="chip chip-on-soft" to={`/collections/${p.slug.replace('koleksiyon-', '')}`} onClick={(e) => e.stopPropagation()}>🖼️ Open collection</Link>}<span>{PRIORITY_LABEL[p.priority]} priority</span>
                 <span>{pr?.done_tasks ?? 0}/{pr?.total_tasks ?? 0} tasks{pr?.is_manual ? ' · manually entered progress' : ''}</span>
                 {p.target_date && <span>Goal: {formatRelative(p.target_date)}</span>}
               </div>

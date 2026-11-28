@@ -6,7 +6,7 @@ import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client
 import { idbPersister } from './lib/offline';
 import './styles/app.css';
 import './styles/crystal.css';
-import { useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
 import { startCrystal } from './crystal/scene';
 import { installPageTurn } from './crystal/pageTurn';
 installPageTurn();
@@ -22,33 +22,36 @@ import { EditorProvider } from './components/Editors';
 import { Shell } from './components/Shell';
 import Login from './pages/Login';
 import Home from './pages/Home';
-import CalendarPage from './pages/Calendar';
-import DayPage from './pages/Day';
-import TasksPage from './pages/Tasks';
-import ProjectsPage from './pages/Projects';
-import FilesPage from './pages/Files';
-import SettingsPage from './pages/Settings';
-import SocialPage from './pages/Social';
-import ContactsPage from './pages/Contacts';
-import IdeasPage from './pages/Ideas';
+const CalendarPage = lazy(() => import('./pages/Calendar'));
+const DayPage = lazy(() => import('./pages/Day'));
+const TasksPage = lazy(() => import('./pages/Tasks'));
+const ProjectsPage = lazy(() => import('./pages/Projects'));
+const FilesPage = lazy(() => import('./pages/Files'));
+const SettingsPage = lazy(() => import('./pages/Settings'));
+const SocialPage = lazy(() => import('./pages/Social'));
+const ContactsPage = lazy(() => import('./pages/Contacts'));
+const IdeasPage = lazy(() => import('./pages/Ideas'));
 import { applySimple } from './lib/prefs';
 import { startAutoIcons } from './lib/autoIcons';
 applySimple();
 startAutoIcons();
-import NftCollectionsPage from './pages/NftCollections';
-import ProjectWorkspace from './pages/project/Workspace';
-import OpportunitiesPage from './pages/Opportunities';
-import CommonGallery from './pages/Gallery';
-import PagesPage from './pages/Pages';
-import InboxPage from './pages/Inbox';
-import ArtworksPage from './pages/Artworks';
-import { CertificatePage, KitPrintPage, PriceListPage } from './pages/Print';
-import KitPage from './pages/Kit';
-import TagsPage from './pages/Tags';
-import PagePrint from './pages/PagePrint';
-import SummaryPage from './pages/Summary';
+const NftCollectionsPage = lazy(() => import('./pages/NftCollections'));
+const ProjectWorkspace = lazy(() => import('./pages/project/Workspace'));
+const OpportunitiesPage = lazy(() => import('./pages/Opportunities'));
+const CommonGallery = lazy(() => import('./pages/Gallery'));
+const PagesPage = lazy(() => import('./pages/Pages'));
+const InboxPage = lazy(() => import('./pages/Inbox'));
+const ArtworksPage = lazy(() => import('./pages/Artworks'));
+const CertificatePage = lazy(() => import('./pages/Print').then((m) => ({ default: m.CertificatePage })));
+const KitPrintPage = lazy(() => import('./pages/Print').then((m) => ({ default: m.KitPrintPage })));
+const PriceListPage = lazy(() => import('./pages/Print').then((m) => ({ default: m.PriceListPage })));
+const KitPage = lazy(() => import('./pages/Kit'));
+const TagsPage = lazy(() => import('./pages/Tags'));
+const PagePrint = lazy(() => import('./pages/PagePrint'));
+const SummaryPage = lazy(() => import('./pages/Summary'));
 import { todayKey } from './lib/dates';
 import { CAL } from './lib/defs';
+import { LegacyRedirect } from './lib/legacyRoutes';
 function CalendarDefault() { return <Navigate to={`/calendar/${CAL.view}`} replace />; }
 
 function CrystalCanvas() {
@@ -64,6 +67,7 @@ function App() {
   if (!session) return <Login />;
   return (
     <EditorProvider>
+      <Suspense fallback={<div className="auth"><span className="cr-loading">Opening the journal…</span></div>}>
       <Routes>
         <Route path="print/certificate/:id" element={<CertificatePage />} />
         <Route path="print/price-list" element={<PriceListPage />} />
@@ -93,9 +97,10 @@ function App() {
           <Route path="files" element={<FilesPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="summary/:period?" element={<SummaryPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<LegacyRedirect />} />
         </Route>
       </Routes>
+      </Suspense>
     </EditorProvider>
   );
 }

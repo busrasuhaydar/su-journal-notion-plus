@@ -1,6 +1,6 @@
 import { CanvasLayer, ContextMenuLayer } from './FreeCanvas';
 import { BoxOverlay, useFreeformEngine } from '../lib/freeform';
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Sun, Cloud, CloudRain, CloudSnow, CloudLightning, CloudFog, LogOut } from 'lucide-react';
@@ -174,7 +174,7 @@ function ShellInner() {
           <div className="cb-scroll">
             <div className="free-wrap">
               <EditBar />
-              <main className="main"><Outlet /></main>
+              <main className="main"><Suspense fallback={<span className="cr-loading">Opening…</span>}><Outlet /></Suspense></main>
               <CanvasLayer />
             </div>
           </div>

@@ -1,6 +1,6 @@
 # Su's Magical Journal · Crystal Journal Pro (English)
 
-English-only copy of the Turkish crystal journal (`~/Desktop/Su Kristal Defter`). Same stack (React 18 + TypeScript + Vite, TanStack Query, Supabase project `tjouaydmwmokbuomyyub`), same crystal/WebGL theme in `src/crystal/`. Dev port **5176** (launch config `notion-plus`). Folder `~/Desktop/Su Journal Notion Plus` (continues from `~/Desktop/Su Magical Journal Pro`).
+English-only copy of the Turkish crystal journal (`~/Desktop/Su Kristal Defter`). Same stack (React 18 + TypeScript + Vite, TanStack Query, Supabase project `tjouaydmwmokbuomyyub`), same crystal/WebGL theme in `src/crystal/`. Dev port **5176** (launch config `notion-plus`). Folder `~/Desktop/su magical journal1` (continues from `~/Desktop/Su Journal Notion Plus`).
 
 ## Repos & deploy
 - Public repo `busrasuhaydar/su-journal-notion-plus` (remote `origin`, branch `main`). Live: https://busrasuhaydar.github.io/su-journal-notion-plus/. The older repos su-magical-journal-studio / -pro belong to the previous folder.
@@ -46,6 +46,11 @@ English-only copy of the Turkish crystal journal (`~/Desktop/Su Kristal Defter`)
 - Editor blocks (migration 0021, applied): `toggle` (content.collapsed; children = following blocks with larger indent, `>> ` shortcut, ⌘↵ toggles), `code` (``` shortcut, Enter = newline, ⌘↵ exits), `table` (content.cells/header), `synced` (content.ref → live edit of the source block), "New subpage" (creates `pages.parent_id` child). Select mode: "Sync copy" and "Move to…" another page. `pages.position` is an integer.
 - Live rich text: text blocks are contenteditable (`src/components/editor/RichText.tsx`, `rich.ts`) but still STORE the same inline token string (`**b**`, `{c:#hex|..}`…) so the Turkish app and old pages keep working; nested formats are supported by the shared parser. Code blocks stay textareas. Top toolbar + insert menu + quick picks + editor settings: `toolbar.tsx` (prefs in `ui_prefs.editor`).
 
-## Navigation & templates (migration 0022, NOT yet applied to the live DB unless stated otherwise)
+## Navigation & templates (migration 0022, applied to the live DB)
 - Table `templates` (kind: page/journal/project/opportunity/idea/task/contact/artwork/event, free-text `category` = the user's own template type; page and journal templates show up in each other's pickers; task/contact/artwork/event store `content.fields`). Built-ins live in `src/lib/templates.ts` (code), user templates in the table; the journal default (`ui_prefs.default_templates.journal`) auto-fills new days. New template can be started from anywhere via `openNewTemplate()` (host in Shell).
 - Engine: `src/lib/templates.ts` (capture*/apply*, `insertPageTree`), `src/lib/recordOps.ts` (duplicate, move, copy link). UI: `TemplateUI.tsx` (picker + save dialog), `RecordMenu.tsx` ("⋯ More": copy link, duplicate, move, favorite, save as template; used for pages, projects, opportunities, ideas, tasks, contacts, db RecordPeek), `SideTree.tsx` (sidebar page tree; open state in `ui_prefs.tree_open`), Settings → `settings/Templates.tsx`.
+
+## Fixes (migration 0023, applied)
+- 0023 revokes EXECUTE on SECURITY DEFINER helpers from anon (and from signed-in users except `add_enum_value`, which Personalize uses). Triggers/cron unaffected.
+- Old Turkish URLs (`/gun/:date`, `/firsatlar/:id`, `/sosyal?icerik=`, `/ayarlar`, …) redirect via `src/lib/legacyRoutes.tsx` (catch-all route). The live `dispatcher` edge function is the Turkish one and still writes those URLs.
+- Pages are lazy-loaded in `main.tsx` (Suspense in Shell around `<Outlet />`). Tag matching uses a dotless-i-safe lowercase (`low()` in TagPicker); `autoIcons.tsx` rules match English and Turkish labels.
