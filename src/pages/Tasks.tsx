@@ -1,4 +1,7 @@
 import { DbPage, DbToggle, useDbMode } from '../components/db/DbSwitch';
+import { LayoutTemplate } from 'lucide-react';
+import { TemplatePicker } from '../components/TemplateUI';
+import { rowFields } from '../lib/templates';
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckSquare, FolderInput, ListChecks, Plus, Trash2 } from 'lucide-react';
@@ -19,6 +22,7 @@ export default function TasksPage() {
   const tasks = useTasks();
   const projects = useProjects();
   const { openTask } = useEditors();
+  const [tpl, setTpl] = useState(false);
   const [q, setQ] = useState('');
   const [pri, setPri] = useState('');
   const [proj, setProj] = useState('');
@@ -80,8 +84,10 @@ export default function TasksPage() {
     <>
       <PageHead title="Tasks"><DbToggle on={false} toggle={toggleDb} />
         <button type="button" className={`btn ${selecting ? 'btn-primary' : 'btn-glass'}`} aria-pressed={selecting} onClick={() => { setSelecting((x) => !x); setSel(new Set()); }}><ListChecks size={15} />Select</button>
+        <button type="button" className="btn btn-glass" onClick={() => setTpl(true)}><LayoutTemplate size={15} />From template</button>
         <button type="button" className="btn btn-primary" onClick={() => openTask({ due_date: today })}><Plus size={15} />New task</button>
       </PageHead>
+      {tpl && <TemplatePicker kind="task" title="New task from template" blankLabel="Blank task" onClose={() => setTpl(false)} onBlank={() => openTask({ due_date: today })} onPick={(t) => openTask({ ...rowFields(t), due_date: today } as never)} />}
       {selecting && (
         <BulkBar count={sel.size} total={visible.length} onAll={() => setSel(new Set(visible.map((t) => t.id)))} onClear={() => setSel(new Set())}>
           <label className="bulk-field"><CheckSquare size={13} /><select id="bulk-status" className="select" value="" disabled={!sel.size} onChange={(e) => { const v = e.target.value as TaskStatus; if (v) void bulk({ status: v, completed_at: v === 'done' ? new Date().toISOString() : null }, `set to “${STATUS_LABEL[v]}”`); }} aria-label="Change status"><option value="">Status…</option>{Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>

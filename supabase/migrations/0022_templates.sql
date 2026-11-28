@@ -1,13 +1,14 @@
 -- 0022 · User templates: save any page (with subpages) as a reusable template usable anywhere (new page, subpage, journal day, project page), or a project / opportunity / idea.
 -- content shapes (jsonb):
---   page           : { title?, icon?, blocks: [{type, content, file_id?}], children: [<same shape>] }
+--   page / journal : { title?, icon?, blocks: [{type, content, file_id?}], children: [<same shape>] }
 --   project        : { title?, icon, color, description, priority, pages: [<page shape>], tasks: [{title, description?, priority?, category?}] }
 --   opportunity    : { kind, requirements, artwork_requirements, fee_note, notes, required_docs: [label], tasks: [{title, days_before_deadline}], page?: <page shape> }
+--   task / contact / artwork / event : { fields: { <column>: value, … }  (event also duration_min) }
 --   idea           : { title?, body, category }
 create table if not exists templates (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null default auth.uid() references auth.users on delete cascade,
-  kind text not null check (kind in ('page','project','opportunity','idea')),
+  kind text not null check (kind in ('page','journal','project','opportunity','idea','task','contact','artwork','event')),
   name text not null check (length(trim(name)) between 1 and 80),
   icon text,
   description text,

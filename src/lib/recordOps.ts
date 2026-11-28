@@ -4,7 +4,7 @@ import { supabase } from './supabase';
 import { applyProject, capturePage, captureProject, insertPageTree } from './templates';
 import type { Page, Project } from './types';
 
-export type RecordKind = 'page' | 'project' | 'opportunity' | 'idea' | 'task' | 'contact' | 'artwork';
+export type RecordKind = 'page' | 'project' | 'opportunity' | 'idea' | 'task' | 'contact' | 'artwork' | 'event';
 type PageRow = Pick<Page, 'id' | 'title' | 'icon' | 'parent_id' | 'project_id' | 'position'> & { cover_file_id?: string | null; journal_day?: string | null };
 
 const QUERY_KEYS = ['pages', 'projects', 'progress', 'opps', 'ideas', 'tasks', 'cal', 'year', 'contacts', 'artworks', 'blocks', 'links'];
@@ -59,7 +59,7 @@ export async function duplicateOpportunity(id: string): Promise<string> {
 }
 
 /** Tek satırlık kayıtlar (fikir, görev, kişi, eser): sütunları kopyalar, kimlik/zaman/arama alanlarını atar. */
-export async function duplicateRow(table: 'ideas' | 'tasks' | 'contacts' | 'artworks', id: string): Promise<string> {
+export async function duplicateRow(table: 'ideas' | 'tasks' | 'contacts' | 'artworks' | 'events', id: string): Promise<string> {
   const { data: o, error } = await supabase.from(table).select('*').eq('id', id).single();
   if (error) throw error;
   const row = { ...(o as Record<string, unknown>) };

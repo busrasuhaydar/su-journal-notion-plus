@@ -1,4 +1,7 @@
 import { DbPage, DbToggle, useDbMode } from '../components/db/DbSwitch';
+import { LayoutTemplate } from 'lucide-react';
+import { TemplatePicker } from '../components/TemplateUI';
+import { rowFields } from '../lib/templates';
 import { DragList, DragRow, SortPicker, sortList, useListPrefs, useReorder } from '../lib/listSort';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Plus, Mail, Globe, Phone, CalendarClock, Pencil } from 'lucide-react';
@@ -16,6 +19,7 @@ export default function ContactsPage() {
   const [cat, setCat] = useState('');
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<Partial<Contact> | null>(null);
+  const [tpl, setTpl] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
   const today = todayKey();
   const lp = useListPrefs('contacts', 'name');
@@ -28,7 +32,8 @@ export default function ContactsPage() {
   if (dbOn) return <DbPage title="Contacts" entity="contact" toggle={toggleDb} />;
   return (
     <>
-      <PageHead title="Contacts"><DbToggle on={false} toggle={toggleDb} /><button type="button" className="btn btn-primary" onClick={() => setEdit({})}><Plus size={15} />New contact</button></PageHead>
+      <PageHead title="Contacts"><DbToggle on={false} toggle={toggleDb} /><button type="button" className="btn btn-glass" onClick={() => setTpl(true)}><LayoutTemplate size={15} />From template</button><button type="button" className="btn btn-primary" onClick={() => setEdit({})}><Plus size={15} />New contact</button></PageHead>
+      {tpl && <TemplatePicker kind="contact" title="New contact from template" blankLabel="Blank contact" onClose={() => setTpl(false)} onBlank={() => setEdit({})} onPick={(t) => setEdit(rowFields(t) as Partial<Contact>)} />}
       {due.length > 0 && (
         <section className="glass panel">
           <div className="panel-head"><h2>Follow-ups due</h2><span className="count">{due.length}</span></div>

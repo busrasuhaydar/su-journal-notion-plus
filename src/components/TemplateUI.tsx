@@ -3,12 +3,12 @@ import { useState, type FormEvent } from 'react';
 import { BookmarkPlus, FilePlus2, Plus, Settings2, Star, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ConfirmButton, Dialog, Field, useToast } from './ui';
-import { KIND_LABEL, openNewTemplate, summary, useDefaultTemplate, useTemplateMutations, useTemplatesFor, type DefaultKey, type Snap, type Template, type TemplateKind } from '../lib/templates';
+import { KIND_LABEL, KIND_PLURAL, openNewTemplate, summary, useDefaultTemplate, useTemplateMutations, useTemplatesFor, type DefaultKey, type Snap, type Template, type TemplateKind } from '../lib/templates';
 
 /** Şablonları kullanıcının verdiği kategoriye göre gruplar (kategorisizler başta, sıra korunur). */
-export function groupByCategory(list: Template[]): [string, Template[]][] {
+export function groupByCategory(list: Template[], primary?: TemplateKind): [string, Template[]][] {
   const m = new Map<string, Template[]>();
-  for (const t of list) { const k = t.category?.trim() || ''; m.set(k, [...(m.get(k) ?? []), t]); }
+  for (const t of list) { const k = t.category?.trim() || (primary && t.kind !== primary ? `${KIND_PLURAL[t.kind]} (any page template works here)` : ''); m.set(k, [...(m.get(k) ?? []), t]); }
   return [...m.entries()].sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : 0));
 }
 
@@ -30,11 +30,11 @@ function Card({ t, mine, isDefault, onPick, onDefault, onDelete }: { t: Template
 }
 
 /** Şablon seç: kendi şablonların + yerleşikler. `blank` verilirse "boş" seçeneği de çıkar. */
-export function TemplatePicker({ kind, ctx, title, onPick, onBlank, blankLabel = 'Start blank', onClose, offerDefault }: {
-  kind: TemplateKind; ctx?: DefaultKey; title?: string; onPick: (t: Template) => void | Promise<void>; onBlank?: () => void | Promise<void>; blankLabel?: string; onClose: () => void; offerDefault?: boolean;
+export function TemplatePicker({ kind, extra, title, onPick, onBlank, blankLabel = 'Start blank', onClose, offerDefault }: {
+  kind: TemplateKind; extra?: TemplateKind[]; title?: string; onPick: (t: Template) => void | Promise<void>; onBlank?: () => void | Promise<void>; blankLabel?: string; onClose: () => void; offerDefault?: boolean;
 }) {
-  const { mine, builtin, defId, missing } = useTemplatesFor(kind, ctx);
-  const dk: DefaultKey = ctx ?? kind;
+  const { mine, builtin, defId, missing } = useTemplatesFor(kind, extra);
+  const dk: DefaultKey = kind;
   const def = useDefaultTemplate();
   const mut = useTemplateMutations();
   const toast = useToast();
@@ -48,10 +48,10 @@ export function TemplatePicker({ kind, ctx, title, onPick, onBlank, blankLabel =
         <h3 className="tpl-h">My templates</h3>
         {mine.length === 0
           ? <p className="small muted tpl-empty">None yet. Open any {KIND_LABEL[kind].toLowerCase()}, choose <b>⋯ More → Save as template</b>, and it shows up here.</p>
-          : groupByCategory(mine).map(([cat, list]) => <div key={cat || '_'}>{cat && <h4 className="tpl-cat">{cat}</h4>}<div className="tpl-grid">{list.map((t) => <Card key={t.id} t={t} mine isDefault={defId === t.id} onPick={() => run(() => onPick(t))} onDefault={offerDefault ? () => def.set(dk, defId === t.id ? null : t.id) : undefined}
+          : groupByCategory(mine, kind).map(([cat, list]) => <div key={cat || '_'}>{cat && <h4 className="tpl-cat">{cat}</h4>}<div className="tpl-grid">{list.map((t) => <Card key={t.id} t={t} mine isDefault={defId === t.id} onPick={() => run(() => onPick(t))} onDefault={offerDefault ? () => def.set(dk, defId === t.id ? null : t.id) : undefined}
             onDelete={() => { mut.remove(t.id).then(() => { if (defId === t.id) def.set(dk, null); toast.ok('Template deleted'); }).catch(toast.fail); }} />)}</div></div>)}
         <h3 className="tpl-h">Built-in</h3>
-        {groupByCategory(builtin).map(([cat, list]) => <div key={cat || '_'}>{cat && <h4 className="tpl-cat">{cat}</h4>}<div className="tpl-grid">{list.map((t) => <Card key={t.id} t={t} mine={false} isDefault={defId === t.id} onPick={() => run(() => onPick(t))} onDefault={offerDefault ? () => def.set(dk, defId === t.id ? null : t.id) : undefined} />)}</div></div>)}
+        {groupByCategory(builtin, kind).map(([cat, list]) => <div key={cat || '_'}>{cat && <h4 className="tpl-cat">{cat}</h4>}<div className="tpl-grid">{list.map((t) => <Card key={t.id} t={t} mine={false} isDefault={defId === t.id} onPick={() => run(() => onPick(t))} onDefault={offerDefault ? () => def.set(dk, defId === t.id ? null : t.id) : undefined} />)}</div></div>)}
       </div>
       <div className="foot"><span className="row" style={{ gap: 6 }}><button type="button" className="btn btn-glass btn-sm" onClick={() => { onClose(); openNewTemplate(kind); }}><Plus size={14} />New template</button><Link className="btn btn-ghost btn-sm" to="/settings#templates" onClick={onClose}><Settings2 size={14} />Manage</Link></span><button type="button" className="btn btn-ghost" onClick={onClose}>Close</button></div>
     </Dialog>
@@ -59,9 +59,10 @@ export function TemplatePicker({ kind, ctx, title, onPick, onBlank, blankLabel =
 }
 
 /** Mevcut bir kaydı şablon olarak kaydet. `kinds`: bu kaydın kaydedilebileceği türler (ilki varsayılan). */
-export function SaveTemplateDialog({ kind, name, icon, capture, onClose }: {
-  kind: TemplateKind; name: string; icon?: string | null; capture: (kind: TemplateKind) => Promise<Snap>; onClose: () => void;
+export function SaveTemplateDialog({ kinds, name, icon, capture, onClose }: {
+  kinds: TemplateKind[]; name: string; icon?: string | null; capture: (kind: TemplateKind) => Promise<Snap>; onClose: () => void;
 }) {
+  const [kind, setKind] = useState<TemplateKind>(kinds[0]);
   const [cat, setCat] = useState('');
   const [n, setN] = useState(name);
   const [ic, setIc] = useState(icon || '📄');
@@ -88,6 +89,7 @@ export function SaveTemplateDialog({ kind, name, icon, capture, onClose }: {
     <Dialog title="Save as template" onClose={onClose}>
       <form onSubmit={submit} style={{ display: 'grid', gap: 12 }}>
         <Field label="Template name"><input id="tpl-name" className="input" value={n} onChange={(e) => setN(e.target.value)} maxLength={80} /></Field>
+        {kinds.length > 1 && <Field label="Use it for"><select id="tpl-kind" className="select" value={kind} onChange={(e) => { setKind(e.target.value as TemplateKind); setReplace(''); }}>{kinds.map((k) => <option key={k} value={k}>{KIND_PLURAL[k]}</option>)}</select></Field>}
         <div className="field"><span>Icon</span>
           <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>{[...new Set([ic, ...ICONS])].map((i) => <button type="button" key={i} className={`tpl-ic${ic === i ? ' on' : ''}`} onClick={() => setIc(i)} aria-label={`Icon ${i}`} aria-pressed={ic === i}>{i}</button>)}</div>
         </div>

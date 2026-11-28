@@ -10,9 +10,9 @@ import { SaveTemplateDialog } from './TemplateUI';
 import { pageHref, useAllPages, useProjects } from '../lib/data';
 import { useFavorites, type NavRef } from '../lib/ui';
 import { copyLink, duplicateOpportunity, duplicatePage, duplicateProject, duplicateRow, movePages, moveToProject, refreshAll, type RecordKind } from '../lib/recordOps';
-import { captureIdea, captureOpportunity, capturePage, captureProject, type Snap, type TemplateKind } from '../lib/templates';
+import { captureIdea, captureOpportunity, capturePage, captureProject, captureRow, isRowKind, type Snap, type TemplateKind } from '../lib/templates';
 
-const LABEL: Record<RecordKind, string> = { page: 'page', project: 'project', opportunity: 'opportunity', idea: 'idea', task: 'task', contact: 'contact', artwork: 'artwork' };
+const LABEL: Record<RecordKind, string> = { event: 'event', page: 'page', project: 'project', opportunity: 'opportunity', idea: 'idea', task: 'task', contact: 'contact', artwork: 'artwork' };
 const FAV_KIND: Partial<Record<RecordKind, NavRef['kind']>> = { page: 'page', project: 'project', opportunity: 'opportunity', contact: 'contact', artwork: 'artwork' };
 
 export function RecordMenu({ kind, id, title, icon, href, variant = 'btn', after, className }: {
@@ -62,15 +62,17 @@ export function RecordMenu({ kind, id, title, icon, href, variant = 'btn', after
       if (kind === 'page') { const nid = await duplicatePage(id, pageList); const src = pageList.find((x) => x.id === id); to = pageHref({ id: nid, project_id: src?.project_id ?? null }, projects.data); }
       else if (kind === 'project') { const p = projects.data?.find((x) => x.id === id); if (!p) throw new Error('Project not found.'); const np = await duplicateProject(p, pageList); to = `/projects/${np.slug}`; msg = 'Project duplicated with its pages and open tasks'; }
       else if (kind === 'opportunity') { const nid = await duplicateOpportunity(id); to = `/opportunities/${nid}`; }
-      else await duplicateRow(kind === 'idea' ? 'ideas' : kind === 'task' ? 'tasks' : kind === 'contact' ? 'contacts' : 'artworks', id);
+      else await duplicateRow(kind === 'idea' ? 'ideas' : kind === 'task' ? 'tasks' : kind === 'contact' ? 'contacts' : kind === 'event' ? 'events' : 'artworks', id);
       refreshAll(qc); toast.ok(msg);
       after?.({ type: 'duplicated', href: to });
       if (to && !after) nav(to);
     } catch (x) { toast.fail(x); }
   }
-  const tplKind: TemplateKind | null = kind === 'page' || kind === 'project' || kind === 'opportunity' || kind === 'idea' ? kind : null;
+  const isJournal = !!pageList.find((x) => x.id === id)?.journal_day;
+  const tplKinds: TemplateKind[] | null = kind === 'page' ? (isJournal ? ['journal', 'page'] : ['page', 'journal']) : kind === 'project' || kind === 'opportunity' || kind === 'idea' || kind === 'task' || kind === 'contact' || kind === 'artwork' || kind === 'event' ? [kind] : null;
   async function capture(k: TemplateKind): Promise<Snap> {
-    if (k === 'page') return capturePage(id, pageList, { forTemplate: true });
+    if (k === 'page' || k === 'journal') return capturePage(id, pageList, { forTemplate: true });
+    if (isRowKind(k)) return captureRow(k, id);
     if (k === 'project') { const p = projects.data?.find((x) => x.id === id); if (!p) throw new Error('Project not found.'); return captureProject(p, pageList, { forTemplate: true }); }
     if (k === 'opportunity') return captureOpportunity(id);
     return captureIdea(id);
@@ -91,11 +93,11 @@ export function RecordMenu({ kind, id, title, icon, href, variant = 'btn', after
           {item(CopyPlus, 'Duplicate', onDuplicate)}
           {(kind === 'task' || kind === 'idea' || (kind === 'page' && !pageList.find((x) => x.id === id)?.journal_day)) && item(FolderInput, 'Move to…', () => { setOpen(false); setDlg('move'); })}
           {ref && item(Star, fav.isFav(id) ? 'Remove from favorites' : 'Add to favorites', () => { setOpen(false); fav.toggle(ref); }, fav.isFav(id))}
-          {tplKind && item(BookmarkPlus, 'Save as template…', () => { setOpen(false); setDlg('template'); })}
+          {tplKinds && item(BookmarkPlus, 'Save as template…', () => { setOpen(false); setDlg('template'); })}
         </div>, document.body)}
       <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       {dlg === 'move' && <MoveDialog kind={kind} id={id} title={title} onClose={() => setDlg(null)} onMoved={(h) => { refreshAll(qc); toast.ok('Moved'); after?.({ type: 'moved', href: h }); }} />}
-      {dlg === 'template' && tplKind && <SaveTemplateDialog kind={tplKind} name={title} icon={icon} capture={capture} onClose={() => setDlg(null)} />}
+      {dlg === 'template' && tplKinds && <SaveTemplateDialog kinds={tplKinds} name={title} icon={icon} capture={capture} onClose={() => setDlg(null)} />}
       </span>
     </>
   );

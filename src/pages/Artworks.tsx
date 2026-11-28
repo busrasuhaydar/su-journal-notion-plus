@@ -1,4 +1,7 @@
 // Eserler: envanter (galeri + liste), eser kartı, orijinallik sertifikası ve sergi fiyat listesi (yazdırılabilir).
+import { LayoutTemplate } from 'lucide-react';
+import { TemplatePicker } from '../components/TemplateUI';
+import { rowFields } from '../lib/templates';
 import { DbPage, DbToggle, useDbMode } from '../components/db/DbSwitch';
 import { DragList, DragRow, SortPicker, sortList, useListPrefs, useReorder } from '../lib/listSort';
 import { useEffect, useMemo, useState } from 'react';
@@ -32,6 +35,7 @@ function ArtworkList() {
   const lp = useListPrefs<'grid' | 'list'>('artworks', 'date', ((): 'grid' | 'list' => { try { return (localStorage.getItem('su:art-view') as 'grid' | 'list') || 'grid'; } catch { return 'grid'; } })());
   const view = lp.view, setView = lp.setView;
   const reorder = useReorder('artworks', [['artworks']]);
+  const [tpl, setTpl] = useState(false);
   const [q, setQ] = useState('');
   const [st, setSt] = useState('');
   const [proj, setProj] = useState('');
@@ -43,8 +47,8 @@ function ArtworkList() {
     for (const a of list) if (a.price != null && a.status !== 'sold') m.set(a.currency, (m.get(a.currency) ?? 0) + Number(a.price));
     return [...m].map(([c, v]) => money(v, c)).join(' · ');
   }, [list]);
-  async function create() {
-    const { data, error } = await supabase.from('artworks').insert({ title: 'Untitled artwork', year: new Date().getFullYear() }).select().single();
+  async function create(fields: Record<string, unknown> = {}) {
+    const { data, error } = await supabase.from('artworks').insert({ title: 'Untitled artwork', year: new Date().getFullYear(), ...fields }).select().single();
     if (error) return toast.fail(error);
     qc.invalidateQueries({ queryKey: ['artworks'] }); nav(`/artworks/${data.id}`);
   }
@@ -56,8 +60,10 @@ function ArtworkList() {
     <>
       <PageHead title="Artworks"><DbToggle on={false} toggle={toggleDb} />
         <button type="button" className="btn btn-glass" onClick={priceList} disabled={!list.length}><Printer size={15} />Price list{sel.size ? ` (${sel.size})` : ''}</button>
-        <button type="button" className="btn btn-primary" onClick={create}><Plus size={15} />New artwork</button>
+        <button type="button" className="btn btn-glass" onClick={() => setTpl(true)}><LayoutTemplate size={15} />From template</button>
+        <button type="button" className="btn btn-primary" onClick={() => create()}><Plus size={15} />New artwork</button>
       </PageHead>
+      {tpl && <TemplatePicker kind="artwork" title="New artwork from template" blankLabel="Blank artwork" onClose={() => setTpl(false)} onBlank={() => create()} onPick={(t) => create(rowFields(t))} />}
       <div className="glass panel" style={{ padding: 14 }}>
         <div className="row">
           <label className="art-search"><Search size={15} /><input id="art-q" className="input" placeholder="Search artworks…" value={q} onChange={(e) => setQ(e.target.value)} /></label>

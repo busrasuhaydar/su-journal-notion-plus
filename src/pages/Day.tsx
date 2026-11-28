@@ -293,7 +293,7 @@ function JournalEditor({ day }: { day: DayKey }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [fresh, setFresh] = useState(false);
-  const tpls = useTemplatesFor('page', 'journal');
+  const tpls = useTemplatesFor('journal', ['page']);
   const [pick, setPick] = useState(false);
   async function start(t?: Template | null) {
     try {
@@ -313,7 +313,7 @@ function JournalEditor({ day }: { day: DayKey }) {
             <button type="button" className="block-empty" onClick={() => void start()}><StickyNote size={14} /> What’s on your mind today… click to start writing (type “/” for blocks)</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPick(true)}><LayoutTemplate size={13} />Start from a template</button>
           </div>)}
-      {pick && <TemplatePicker kind="page" ctx="journal" title="Start today from a template" blankLabel="Blank page" offerDefault onClose={() => setPick(false)} onBlank={() => start(null)} onPick={(t) => start(t)} />}
+      {pick && <TemplatePicker kind="journal" extra={['page']} title="Start today from a template" blankLabel="Blank page" offerDefault onClose={() => setPick(false)} onBlank={() => start(null)} onPick={(t) => start(t)} />}
     </div>
   );
 }

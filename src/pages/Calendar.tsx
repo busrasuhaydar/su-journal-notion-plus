@@ -1,4 +1,8 @@
+import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { LayoutTemplate } from 'lucide-react';
+import { TemplatePicker } from '../components/TemplateUI';
+import { eventDraft } from '../lib/templates';
 import { CAL, calShows } from '../lib/defs';
 import { CalendarCheck, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { PageHead } from '../components/Shell';
@@ -26,6 +30,7 @@ export default function CalendarPage() {
 function CalendarInner({ view, d }: { view: string; d: DayKey }) {
   const nav = useNavigate();
   const { openTask, openEvent } = useEditors();
+  const [evTpl, setEvTpl] = useState(false);
   const { y } = parseKey(d);
   const step = (n: number) => {
     const next = view === 'year' ? key(y + n, 0, 1) : view === 'month' ? addMonths(startOfMonth(d), n) : view === 'week' ? addDays(d, 7 * n) : addDays(d, 30 * n);
@@ -45,8 +50,10 @@ function CalendarInner({ view, d }: { view: string; d: DayKey }) {
           <button type="button" className="btn btn-glass icon-btn" onClick={() => step(1)} aria-label="Next"><ChevronRight size={18} /></button>
         </div>
         <button type="button" className="btn btn-glass" onClick={() => openEvent({ starts_at: undefined })}><Plus size={15} />Event</button>
+        <button type="button" className="btn btn-glass" onClick={() => setEvTpl(true)}><LayoutTemplate size={15} />From template</button>
         <button type="button" className="btn btn-primary" onClick={() => openTask({ due_date: d })}><Plus size={15} />Task</button>
       </PageHead>
+      {evTpl && <TemplatePicker kind="event" title="New event from template" blankLabel="Blank event" onClose={() => setEvTpl(false)} onBlank={() => openEvent({ starts_at: undefined })} onPick={(t) => openEvent(eventDraft(t) as never)} />}
       {view === 'year' && <YearView year={y} />}
       {view === 'month' && <MonthView d={d} />}
       {view === 'week' && <WeekView d={d} />}

@@ -178,7 +178,7 @@ function EventEditor({ draft, onClose }: { draft: EventDraft; onClose: () => voi
         <Field label="Notes"><textarea id="e-desc" className="textarea" value={f.description} onChange={set('description')} /></Field>
         {err && <div className="error">{err}</div>}
         <div className="foot">
-          <div>{draft.id && <ConfirmButton label="Delete" confirmText="Move this event to trash?" onConfirm={async () => { try { await del.mutateAsync(draft.id!); toast.ok('Event deleted'); onClose(); } catch (x) { toast.fail(x); } }} />}</div>
+          <div className="row">{draft.id && <RecordMenu kind="event" id={draft.id} title={f.title || 'Event'} variant="btn" after={(e) => { if (e.type === 'duplicated') onClose(); }} />}{draft.id && <ConfirmButton label="Delete" confirmText="Move this event to trash?" onConfirm={async () => { try { await del.mutateAsync(draft.id!); toast.ok('Event deleted'); onClose(); } catch (x) { toast.fail(x); } }} />}</div>
           <div className="row">
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
             <button className="btn btn-primary" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</button>

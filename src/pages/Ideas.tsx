@@ -66,7 +66,7 @@ export default function IdeasPage() {
       </div>
       </DragList>
       {edit && <IdeaEditor draft={edit} onClose={() => setEdit(null)} />}
-      {tpl && <TemplatePicker kind="idea" title="New idea from template" blankLabel="Blank idea" offerDefault onClose={() => setTpl(false)} onBlank={() => setEdit({ category: (cat || 'art') as IdeaCategory })}
+      {tpl && <TemplatePicker kind="idea" title="New idea from template" blankLabel="Blank idea" onClose={() => setTpl(false)} onBlank={() => setEdit({ category: (cat || 'art') as IdeaCategory })}
         onPick={(t) => { const c = t.content as IdeaSnap; setEdit({ title: c.title ?? '', body: c.body ?? '', category: (c.category ?? (cat || 'art')) as IdeaCategory }); }} />}
     </>
   );

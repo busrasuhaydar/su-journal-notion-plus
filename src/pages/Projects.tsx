@@ -77,7 +77,7 @@ export default function ProjectsPage() {
       </div>
       </DragList>
       {edit && <ProjectEditor draft={edit} onClose={() => setEdit(null)} />}
-      {tpl && <TemplatePicker kind="project" title="New project from template" blankLabel="Blank project" offerDefault onClose={() => setTpl(false)} onBlank={() => setEdit({})}
+      {tpl && <TemplatePicker kind="project" title="New project from template" blankLabel="Blank project" onClose={() => setTpl(false)} onBlank={() => setEdit({})}
         onPick={async (t) => { const snap = t.content as ProjectSnap; const { project } = await applyProject(snap, snap.title || t.name); qc.invalidateQueries({ queryKey: ['projects'] }); qc.invalidateQueries({ queryKey: ['pages'] }); qc.invalidateQueries({ queryKey: ['tasks'] }); toast.ok(`“${project.title}” created ✦ Rename it any time.`); nav(`/projects/${project.slug}`); }} />}
     </>
   );
