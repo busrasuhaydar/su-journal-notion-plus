@@ -1,4 +1,6 @@
 // Alan ayarları (özellik ekle/düzenle) ve kayıt penceresi (tüm alanlar + bu kayda bağlananlar).
+import { RecordMenu } from '../RecordMenu';
+import type { RecordKind } from '../../lib/recordOps';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ArrowUpRight, ExternalLink, Maximize2, Plus, Save, Trash2 } from 'lucide-react';
@@ -142,6 +144,7 @@ export function RecordPeek({ entity, id, onClose }: { entity: EntityType; id: st
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <ConfirmButton className="btn btn-ghost" label={<><Trash2 size={14} />Delete</>} confirmText={`Move “${titleOf(entity, row)}” to trash?`} onConfirm={async () => { try { await del(row.id); toast.ok('Moved to trash'); onClose(); } catch (e) { toast.fail(e); } }} />
           <div className="row">
+            <RecordMenu kind={entity as RecordKind} id={row.id} title={titleOf(entity, row)} href={href} after={(e) => { if (e.type === 'duplicated') onClose(); }} />
             {entity === 'task' && <button type="button" className="btn btn-glass" onClick={() => { onClose(); openTask(row as unknown as Task); }}><Maximize2 size={14} />Task editor</button>}
             {href && <Link className="btn btn-glass" to={href} onClick={onClose}><ExternalLink size={14} />Open full page</Link>}
           </div>

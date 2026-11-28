@@ -54,6 +54,7 @@ const TABLE_KEYS: Record<string, string[][]> = {
   notifications: [['notifications']],
   social_accounts: [['social_accounts']],
   pages: [['pages']],
+  templates: [['templates']],
   page_blocks: [['blocks']],
   entity_links: [['links']],
   opportunities: [['opps'], ['year']],

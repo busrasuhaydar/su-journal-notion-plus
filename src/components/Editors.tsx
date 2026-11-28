@@ -5,6 +5,7 @@ import { useProjects, useSaveEvent, useSaveTask, useSoftDelete, useCompleteTask,
 import { dayKeyOf, hhmm, minutesOf, parseHHMM, toInstant, todayKey, type DayKey } from '../lib/dates';
 import { REMINDER_OPTIONS, EVENT_KIND_LABEL, PRIORITY_LABEL, RRULE_LABEL, STATUS_LABEL, TASK_CATEGORIES, type CalEvent, type EventKind, type Priority, type Task, type TaskStatus } from '../lib/types';
 import { ConfirmButton, Dialog, Field, useToast } from './ui';
+import { RecordMenu } from './RecordMenu';
 import { TagPicker } from './TagPicker';
 import { getPref } from '../lib/prefs';
 import { PostEditor } from './PostEditor';
@@ -113,6 +114,7 @@ function TaskEditor({ draft, onClose }: { draft: TaskDraft; onClose: () => void 
         {err && <div className="error">{err}</div>}
         <div className="foot">
           <div className="row">
+            {draft.id && <RecordMenu kind="task" id={draft.id} title={f.title || 'Task'} variant="btn" after={(e) => { if (e.type === 'duplicated') onClose(); }} />}
             {draft.id && <ConfirmButton label="Delete" confirmText="Move this task to trash?" onConfirm={async () => { try { await del.mutateAsync(draft.id!); toast.ok('Task deleted'); onClose(); } catch (x) { toast.fail(x); } }} />}
             {draft.id && draft.status !== 'done' && <button type="button" className="btn btn-teal" onClick={async () => { try { await complete.mutateAsync({ id: draft.id!, done: true }); toast.ok('Completed'); onClose(); } catch (x) { toast.fail(x); } }}>Complete</button>}
           </div>

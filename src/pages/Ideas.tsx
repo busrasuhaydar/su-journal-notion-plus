@@ -3,7 +3,10 @@ import { DragList, DragRow, SortPicker, sortList, useListPrefs, useReorder } fro
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { FolderHeart, Gem, Plus, Sparkles } from 'lucide-react';
+import { FolderHeart, Gem, LayoutTemplate, Plus, Sparkles } from 'lucide-react';
+import { RecordMenu } from '../components/RecordMenu';
+import { TemplatePicker } from '../components/TemplateUI';
+import type { IdeaSnap } from '../lib/templates';
 import { useNfts } from '../lib/nft';
 import { PageHead } from '../components/Shell';
 import { ConfirmButton, Dialog, Empty, Field, useToast } from '../components/ui';
@@ -21,13 +24,14 @@ export default function IdeasPage() {
   const [cat, setCat] = useState('');
   const [edit, setEdit] = useState<Partial<Idea> | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [tpl, setTpl] = useState(false);
   const lp = useListPrefs('ideas', 'date');
   const reorder = useReorder('ideas', [['ideas']]);
   const list = sortList((ideas.data ?? []).filter((i) => (!cat || i.category === cat) && (showArchived || i.status !== 'archived')), lp.mode, { date: (i) => i.created_at, desc: true, name: (i) => i.title });
   if (dbOn) return <DbPage title="Ideas & Notes" entity="idea" toggle={toggleDb} />;
   return (
     <>
-      <PageHead title="Ideas & Notes"><DbToggle on={false} toggle={toggleDb} /><button type="button" className="btn btn-primary" onClick={() => setEdit({ category: (cat || 'art') as IdeaCategory })}><Plus size={15} />New idea</button></PageHead>
+      <PageHead title="Ideas & Notes"><DbToggle on={false} toggle={toggleDb} /><button type="button" className="btn btn-glass" onClick={() => setTpl(true)}><LayoutTemplate size={15} />From template</button><button type="button" className="btn btn-primary" onClick={() => setEdit({ category: (cat || 'art') as IdeaCategory })}><Plus size={15} />New idea</button></PageHead>
       <div className="row">
         <div className="seg" style={{ flexWrap: 'wrap' }}>
           <button type="button" className={cat === '' ? 'on' : ''} onClick={() => setCat('')}>All</button>
@@ -62,6 +66,8 @@ export default function IdeasPage() {
       </div>
       </DragList>
       {edit && <IdeaEditor draft={edit} onClose={() => setEdit(null)} />}
+      {tpl && <TemplatePicker kind="idea" title="New idea from template" blankLabel="Blank idea" offerDefault onClose={() => setTpl(false)} onBlank={() => setEdit({ category: (cat || 'art') as IdeaCategory })}
+        onPick={(t) => { const c = t.content as IdeaSnap; setEdit({ title: c.title ?? '', body: c.body ?? '', category: (c.category ?? (cat || 'art')) as IdeaCategory }); }} />}
     </>
   );
 }
@@ -109,6 +115,7 @@ function IdeaEditor({ draft, onClose }: { draft: Partial<Idea>; onClose: () => v
         </div>
         <div className="foot">
           <div className="row">
+            {draft.id && <RecordMenu kind="idea" id={draft.id} title={f.title || 'Idea'} icon="💡" variant="btn" after={(e) => { if (e.type === 'duplicated') onClose(); }} />}
             {draft.id && <ConfirmButton label="Delete" confirmText="Move this idea to trash?" onConfirm={async () => { try { await del.mutateAsync(draft.id!); toast.ok('Idea deleted'); onClose(); } catch (x) { toast.fail(x); } }} />}
             {f.status !== 'converted' && <button type="button" className="btn btn-teal" onClick={convert}><Sparkles size={14} />Convert to project</button>}
           </div>

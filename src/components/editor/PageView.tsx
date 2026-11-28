@@ -2,7 +2,7 @@
 // blok editörü, alt sayfalar ve geri bağlantılar. Proje sayfaları ve proje dışı sayfalar ortak kullanır.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as RKE, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { FileDown, ImagePlus, ListTree, Plus, Printer, Redo2, Trash2, Undo2, X } from 'lucide-react';
+import { FileDown, ImagePlus, LayoutTemplate, ListTree, Plus, Printer, Redo2, Trash2, Undo2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { pageToMarkdown, download } from '../../lib/pageExport';
 import { supabase } from '../../lib/supabase';
@@ -17,11 +17,14 @@ import { apiRef, BlockEditor, type Op, type PageLite } from './BlockEditor';
 import { HistoryButton } from './History';
 import { Backlinks } from './Backlinks';
 import { TagPicker } from '../TagPicker';
+import { RecordMenu } from '../RecordMenu';
+import { TemplatePicker } from '../TemplateUI';
+import { pageSnapOf, type PageSnap } from '../../lib/templates';
 
 export const PAGE_ICONS = ['📄', '💡', '🔍', '🎨', '🗒️', '🛠️', '🏁', '📸', '✨', '📚', '🌸', '🔮'];
 
 export function PageView({ page, pages, projectId, onOpenPage, onCreateChild, actions }: {
-  page: Page; pages: PageLite[]; projectId: string | null; onOpenPage: (id: string | null) => void; onCreateChild: () => void; actions?: ReactNode;
+  page: Page; pages: PageLite[]; projectId: string | null; onOpenPage: (id: string | null) => void; onCreateChild: (snap?: PageSnap) => void; actions?: ReactNode;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -30,6 +33,7 @@ export function PageView({ page, pages, projectId, onOpenPage, onCreateChild, ac
   const [title, setTitle] = useState(page.title);
   const [heads, setHeads] = useState<PageBlock[]>([]);
   const [coverPick, setCoverPick] = useState(false);
+  const [subTpl, setSubTpl] = useState(false);
   const undo = useRef<Op[][]>([]), redo = useRef<Op[][]>([]), applying = useRef(false);
   const [, bump] = useState(0);
   const kids = pages.filter((x) => x.parent_id === page.id);
@@ -120,6 +124,7 @@ export function PageView({ page, pages, projectId, onOpenPage, onCreateChild, ac
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => { void apiRef.get(page.id)?.flush(); navTo(`/print/page/${page.id}`); }} title="Print or save as PDF"><Printer size={13} />PDF</button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={exportMd} title="Download Markdown (.md)"><FileDown size={13} />Markdown</button>
         <FavButton item={ref} />
+        <RecordMenu kind="page" id={page.id} title={page.title} icon={page.icon} href={ref.href} after={(e) => { if (e.type === 'duplicated' && e.href) navTo(e.href); }} />
         {!cover && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCoverPick(true)}><ImagePlus size={13} />Cover</button>}
         {actions}
         <HistoryButton pageId={page.id} />
@@ -137,10 +142,11 @@ export function PageView({ page, pages, projectId, onOpenPage, onCreateChild, ac
       )}
       <BlockEditor key={page.id} pageId={page.id} projectId={projectId} pages={pages} onOpenPage={onOpenPage} onOps={onOps} onText={onText} />
       <div style={{ marginTop: 20 }}>
-        <div className="row" style={{ justifyContent: 'space-between' }}><b className="small">Subpages</b><button type="button" className="btn btn-glass btn-sm" onClick={onCreateChild}><Plus size={13} />Subpage</button></div>
+        <div className="row" style={{ justifyContent: 'space-between' }}><b className="small">Subpages</b><span className="row" style={{ gap: 6 }}><button type="button" className="btn btn-ghost btn-sm" onClick={() => setSubTpl(true)}><LayoutTemplate size={13} />From template</button><button type="button" className="btn btn-glass btn-sm" onClick={() => onCreateChild()}><Plus size={13} />Subpage</button></span></div>
         <div className="row" style={{ marginTop: 6 }}>{kids.map((k) => <button type="button" key={k.id} className="chip" style={{ cursor: 'pointer', padding: '6px 12px' }} onClick={() => onOpenPage(k.id)}>{k.icon} {k.title}</button>)}{!kids.length && <span className="small muted">None</span>}</div>
       </div>
       <Backlinks pageId={page.id} />
+      {subTpl && <TemplatePicker kind="page" title="New subpage" blankLabel="Blank subpage" onClose={() => setSubTpl(false)} onBlank={() => onCreateChild()} onPick={(t) => onCreateChild(pageSnapOf(t))} />}
       {coverPick && <MediaPickerDialog mode="gallery" visualOnly multiple={false} onClose={() => setCoverPick(false)} onPick={(fs) => { setCoverPick(false); if (fs[0]) void setPage({ cover_file_id: fs[0].id }); }} />}
     </section>
   );

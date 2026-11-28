@@ -21,6 +21,7 @@ import { GalleryTab, Thumb, useProjectGallery } from './Gallery';
 import { MediaSources } from '../../components/Media';
 import { PagesTab } from './Pages';
 import { FavButton } from '../../components/FavButton';
+import { RecordMenu } from '../../components/RecordMenu';
 import { usePrefsWriter, useTrackRecent } from '../../lib/ui';
 import { EditableItem, Sortable, useEditMode, useLayout } from '../../lib/layout';
 import { LinkButton, LinkedIn } from './Links';
@@ -151,6 +152,7 @@ function ProjectHeader({ p }: { p: Project }) {
             {isCollectionProject(p) && <CollectionLink slug={p.slug.replace('koleksiyon-', '')} />}
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEdit(true)}><Pencil size={13} />Edit</button>
             <FavButton item={{ kind: 'project', id: p.id, label: p.title, icon: p.icon ?? '✦', href: `/projects/${p.slug}` }} />
+            <RecordMenu kind="project" id={p.id} title={p.title} icon={p.icon} href={`/projects/${p.slug}`} />
           </div>
         </div>
         <div style={{ textAlign: 'center' }}>

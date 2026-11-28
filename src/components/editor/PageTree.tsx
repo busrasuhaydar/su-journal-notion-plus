@@ -7,11 +7,14 @@ import { useProjects } from '../../lib/data';
 import { BulkBar } from '../BulkActions';
 import { ConfirmButton, useToast } from '../ui';
 import type { PageLite } from './BlockEditor';
-
-export const PAGE_TEMPLATES: [string, string][] = [['Ideas', '💡'], ['Research', '🔍'], ['Designs', '🎨'], ['Meeting Notes', '🗒️'], ['Production Process', '🛠️'], ['Results', '🏁']];
+import { RecordMenu } from '../RecordMenu';
+import { TemplatePicker } from '../TemplateUI';
+import { movePages } from '../../lib/recordOps';
+import { pageHref } from '../../lib/data';
+import { pageSnapOf, type PageSnap } from '../../lib/templates';
 
 export function PageTree({ pages, sel: current, onOpen, onCreate, title = 'Pages', footer }: {
-  pages: PageLite[]; sel: string | null; onOpen: (id: string) => void; onCreate: (parent: string | null, title?: string, icon?: string) => void; title?: string; footer?: ReactNode;
+  pages: PageLite[]; sel: string | null; onOpen: (id: string) => void; onCreate: (parent: string | null, title?: string, icon?: string, snap?: PageSnap) => void | Promise<void>; title?: string; footer?: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [newOpen, setNewOpen] = useState(false);
@@ -24,18 +27,7 @@ export function PageTree({ pages, sel: current, onOpen, onCreate, title = 'Pages
   /** Seçili sayfaları taşı: "p:<id>" başka sayfanın altına, "proj:<id>" projeye (en üst), "free" proje dışı sayfalara. */
   async function move(target: string) {
     const ids = [...sel]; if (!ids.length) return;
-    const parent = target.startsWith('p:') ? target.slice(2) : null;
-    if (parent && ids.includes(parent)) return toast.fail(new Error('A page can’t be moved under itself.'));
-    const patch: Record<string, unknown> = { parent_id: parent };
-    if (target.startsWith('proj:')) patch.project_id = target.slice(5);
-    if (target === 'free') patch.project_id = null;
-    if (parent) patch.project_id = pages.find((p) => p.id === parent)?.project_id ?? null;
-    // Alt sayfalar da aynı projeye gider
-    const all = new Set(ids);
-    if ('project_id' in patch) { let grew = true; while (grew) { grew = false; for (const p of pages) if (p.parent_id && all.has(p.parent_id) && !all.has(p.id)) { all.add(p.id); grew = true; } } }
-    const { error } = await supabase.from('pages').update(patch).in('id', ids);
-    if (!error && all.size > ids.length && 'project_id' in patch) await supabase.from('pages').update({ project_id: patch.project_id }).in('id', [...all].filter((x) => !ids.includes(x)));
-    if (error) return toast.fail(error);
+    try { await movePages(ids, target, pages as never); } catch (x) { return toast.fail(x); }
     qc.invalidateQueries({ queryKey: ['pages'] }); toast.ok(`${ids.length} pages moved`); setSel(new Set());
   }
   async function remove() {
@@ -58,6 +50,7 @@ export function PageTree({ pages, sel: current, onOpen, onCreate, title = 'Pages
             </button>
             <button type="button" className="tree-title" onClick={() => onOpen(pg.id)}>{pg.icon ?? '📄'} {pg.title}</button>
             <button type="button" className="tree-add" onClick={() => onCreate(pg.id)} aria-label="Add subpage" title="Add subpage"><Plus size={13} /></button>
+            <RecordMenu kind="page" id={pg.id} title={pg.title} icon={pg.icon} href={pageHref(pg, projects.data)} variant="tree" after={(e) => { if (e.href) onOpen(e.href.split('/').pop()!); }} />
           </div>
           {!collapsed.has(pg.id) && <Tree pid={pg.id} depth={depth + 1} />}
         </div>
@@ -79,10 +72,8 @@ export function PageTree({ pages, sel: current, onOpen, onCreate, title = 'Pages
         </BulkBar>
       )}
       {newOpen && (
-        <div className="new-menu">
-          <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: 'flex-start' }} onClick={() => { setNewOpen(false); onCreate(null); }}><FilePlus2 size={13} />Blank page</button>
-          {PAGE_TEMPLATES.map(([t, i]) => <button type="button" key={t} className="btn btn-ghost btn-sm" style={{ justifyContent: 'flex-start' }} onClick={() => { setNewOpen(false); onCreate(null, t, i); }}><Plus size={13} />{i} {t}</button>)}
-        </div>
+        <TemplatePicker kind="page" title="New page" blankLabel="Blank page" onClose={() => setNewOpen(false)}
+          onBlank={() => onCreate(null)} onPick={(t) => { const sn = pageSnapOf(t); return onCreate(null, sn.title, sn.icon ?? undefined, sn); }} />
       )}
       {pages.length === 0 && <p className="small muted">No pages yet.</p>}
       <Tree pid={null} depth={0} />

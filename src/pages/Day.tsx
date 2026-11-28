@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState, type DragEvent, type PointerEvent as RPE } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Plus, Link2, FileText, Music, Film, StickyNote, Trash2, Maximize2, Upload, ExternalLink, CalendarCheck, MapPin } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LayoutTemplate, Plus, Link2, FileText, Music, Film, StickyNote, Trash2, Maximize2, Upload, ExternalLink, CalendarCheck, MapPin } from 'lucide-react';
 import { PageHead } from '../components/Shell';
 import { useEditors } from '../components/Editors';
 import { TimeGrid, movedTimes } from '../components/TimeGrid';
 import { TaskRow } from '../components/TaskRow';
 import { ConfirmButton, Field, formatBytes, useToast } from '../components/ui';
+import { RecordMenu } from '../components/RecordMenu';
+import { TemplatePicker } from '../components/TemplateUI';
+import { applyJournal, useTemplatesFor, type PageSnap, type Template } from '../lib/templates';
 import { MediaSources } from '../components/Media';
 import { gridItems, useGridHandlers } from './Calendar';
 import { enrichJournalDay, locateCity } from '../lib/data';
@@ -290,14 +293,27 @@ function JournalEditor({ day }: { day: DayKey }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [fresh, setFresh] = useState(false);
-  async function start() {
-    try { await ensureJournalPage(day, formatLong(day)); setFresh(true); qc.invalidateQueries({ queryKey: ['pages'] }); } catch (x) { toast.fail(x); }
+  const tpls = useTemplatesFor('journal');
+  const [pick, setPick] = useState(false);
+  async function start(t?: Template | null) {
+    try {
+      // şablon seçilmediyse varsayılan şablon (varsa) uygulanır
+      const use = t === undefined ? tpls.all.find((x) => x.id === tpls.defId) : t;
+      if (use) await applyJournal(use.content as PageSnap, day, formatLong(day)); else await ensureJournalPage(day, formatLong(day));
+      setFresh(true); qc.invalidateQueries({ queryKey: ['pages'] }); qc.invalidateQueries({ queryKey: ['blocks'] });
+    } catch (x) { toast.fail(x); }
   }
   const open = (id: string | null) => id && nav(pageHref(pages.data?.find((x) => x.id === id), projects.data));
   return (
     <div className="journal-editor">
+      {page.data && <div className="row journal-acts"><RecordMenu kind="page" id={page.data.id} title={formatLong(day)} icon="📔" href={`/day/${day}`} /></div>}
       {page.data ? <BlockEditor key={page.data.id} pageId={page.data.id} projectId={null} pages={pages.data ?? []} onOpenPage={open} autoStart={fresh} />
-        : !page.isLoading && <button type="button" className="block-empty" onClick={start}><StickyNote size={14} /> What’s on your mind today… click to start writing (type “/” for blocks)</button>}
+        : !page.isLoading && (
+          <div className="journal-start">
+            <button type="button" className="block-empty" onClick={() => void start()}><StickyNote size={14} /> What’s on your mind today… click to start writing (type “/” for blocks)</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPick(true)}><LayoutTemplate size={13} />Start from a template</button>
+          </div>)}
+      {pick && <TemplatePicker kind="journal" title="Start today from a template" blankLabel="Blank page" offerDefault onClose={() => setPick(false)} onBlank={() => start(null)} onPick={(t) => start(t)} />}
     </div>
   );
 }

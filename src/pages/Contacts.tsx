@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Plus, Mail, Globe, Phone, CalendarClock, Pencil } from 'lucide-react';
 import { PageHead } from '../components/Shell';
 import { ConfirmButton, Dialog, Empty, Field, useToast } from '../components/ui';
+import { RecordMenu } from '../components/RecordMenu';
 import { TagPicker } from '../components/TagPicker';
 import { useContacts, useInteractions, useProjectContacts, useProjects, useRowMutation, useSaveContact, useSaveInteraction, useSaveTask, useSoftDelete } from '../lib/data';
 import { dayKeyOf, formatRelative, formatShort, hhmm, minutesOf, parseHHMM, toInstant, todayKey, addDays } from '../lib/dates';
@@ -206,7 +207,7 @@ function ContactEditor({ draft, onClose, onSaved }: { draft: Partial<Contact>; o
         <Field label="Expected reply"><input id="c-exp" className="input" value={f.expected_response} onChange={set('expected_response')} placeholder="e.g. Reply about the portfolio" /></Field>
         <Field label="Notes"><textarea id="c-notes" className="textarea" value={f.notes} onChange={set('notes')} /></Field>
         <div className="foot">
-          <div>{draft.id && <ConfirmButton label="Delete" confirmText="Move this contact to trash?" onConfirm={async () => { try { await del.mutateAsync(draft.id!); toast.ok('Contact deleted'); onClose(); } catch (x) { toast.fail(x); } }} />}</div>
+          <div className="row">{draft.id && <RecordMenu kind="contact" id={draft.id} title={f.name || 'Contact'} href="/contacts" variant="btn" after={(e) => { if (e.type === 'duplicated') onClose(); }} />}{draft.id && <ConfirmButton label="Delete" confirmText="Move this contact to trash?" onConfirm={async () => { try { await del.mutateAsync(draft.id!); toast.ok('Contact deleted'); onClose(); } catch (x) { toast.fail(x); } }} />}</div>
           <div className="row"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={save.isPending}>Save</button></div>
         </div>
       </form>

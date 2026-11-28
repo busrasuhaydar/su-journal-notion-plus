@@ -9,6 +9,7 @@ import { PageTree } from '../components/editor/PageTree';
 import { pageHref, useAllPages, useProjects } from '../lib/data';
 import { supabase } from '../lib/supabase';
 import type { Page } from '../lib/types';
+import { insertPageTree, type PageSnap } from '../lib/templates';
 
 export function useLoosePages() {
   return useQuery({ queryKey: ['pages', 'loose'], queryFn: async () => {
@@ -32,12 +33,16 @@ export default function PagesPage() {
     const loose = list.find((x) => x.id === pid);
     nav(loose ? `/pages/${pid}` : pageHref(all.data?.find((x) => x.id === pid), projects.data));
   };
-  async function create(parent: string | null, title = 'Untitled page', icon = '📄') {
-    const siblings = list.filter((x) => x.parent_id === parent);
-    const { data, error } = await supabase.from('pages').insert({ project_id: null, parent_id: parent, title, icon, position: (siblings.at(-1)?.position ?? 0) + 1 }).select().single();
-    if (error) return toast.fail(error);
-    qc.invalidateQueries({ queryKey: ['pages'] });
-    nav(`/pages/${data.id}`);
+  async function create(parent: string | null, title = 'Untitled page', icon = '📄', snap?: PageSnap) {
+    try {
+      const siblings = list.filter((x) => x.parent_id === parent);
+      const position = Math.max(0, ...siblings.map((x) => x.position ?? 0)) + 1;
+      let id: string;
+      if (snap) id = await insertPageTree({ ...snap, title, icon }, { project_id: null, parent_id: parent, position });
+      else { const { data, error } = await supabase.from('pages').insert({ project_id: null, parent_id: parent, title, icon, position }).select().single(); if (error) throw error; id = data.id; }
+      qc.invalidateQueries({ queryKey: ['pages'] });
+      nav(`/pages/${id}`);
+    } catch (x) { toast.fail(x); }
   }
   return (
     <>
@@ -46,7 +51,7 @@ export default function PagesPage() {
       </PageHead>
       <div className="pages-layout">
         <PageTree pages={list} sel={sel} onOpen={(pid) => nav(`/pages/${pid}`)} onCreate={create} title="My pages" />
-        {sel ? <PageView key={sel} page={list.find((x) => x.id === sel)!} pages={all.data ?? list} projectId={null} onOpenPage={open} onCreateChild={() => create(sel)} />
+        {sel ? <PageView key={sel} page={list.find((x) => x.id === sel)!} pages={all.data ?? list} projectId={null} onOpenPage={open} onCreateChild={(snap) => create(sel, snap?.title, snap?.icon ?? undefined, snap)} />
           : <section className="glass panel"><Empty title="Free pages">Notes, lists, plans that don’t belong to a project. Type “/” in a page to add headings, lists, images, tasks…</Empty></section>}
       </div>
     </>

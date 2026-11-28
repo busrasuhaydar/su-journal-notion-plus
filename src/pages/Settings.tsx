@@ -13,6 +13,7 @@ import { callDispatcher, disablePush, enablePush, pushActive } from '../lib/noti
 import { CITIES, applySimple, getPref, setPref } from '../lib/prefs';
 import { useHomePrefs, type UiPrefs } from '../lib/ui';
 import { AutomationSettings } from './settings/Automations';
+import { TemplateSettings } from './settings/Templates';
 import { ImportSettings } from './settings/Import';
 import { CalendarSyncSettings } from './settings/CalendarSync';
 import { AppearanceSettings, CalendarSettings, DefinitionSettings, LayoutBackup } from './settings/Personalize';
@@ -67,6 +68,7 @@ export default function SettingsPage() {
         <p className="small muted" style={{ marginBottom: 0 }}>Time zone: Europe/Istanbul · Date format: English</p>
       </section>
 
+      <TemplateSettings />
       <LayoutBackup />
       <LookSettings />
       <AppearanceSettings />

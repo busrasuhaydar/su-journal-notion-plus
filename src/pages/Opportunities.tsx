@@ -4,7 +4,7 @@ import { DragList, DragRow, SortPicker, sortList, useListPrefs, useReorder } fro
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, Bell, BriefcaseBusiness, CalendarClock, CheckCircle2, Copy, ExternalLink, FileDown, FileText, Link2, Plus, Sparkles, Trash2, Upload, Wand2, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Bell, LayoutTemplate, BriefcaseBusiness, CalendarClock, CheckCircle2, Copy, ExternalLink, FileDown, FileText, Link2, Plus, Sparkles, Trash2, Upload, Wand2, X } from 'lucide-react';
 import { copyText, kitName, useKit, type KitItem } from '../lib/kit';
 import { TagPicker } from '../components/TagPicker';
 import { PageHead } from '../components/Shell';
@@ -14,6 +14,9 @@ import { ConfirmButton, Dialog, Empty, Field, useToast } from '../components/ui'
 import { MediaSources } from '../components/Media';
 import { linkFile, uploadFile, useFiles, useOppDates, useOpportunities, useProjectOpps, useProjects, useRowMutation, useSignedUrl, useTasks } from '../lib/data';
 import { supabase } from '../lib/supabase';
+import { RecordMenu } from '../components/RecordMenu';
+import { TemplatePicker } from '../components/TemplateUI';
+import { applyOppTasks, type OppSnap } from '../lib/templates';
 import { addDays, daysBetween, formatLong, formatRelative, formatShort, todayKey } from '../lib/dates';
 import { CONFIRMED_OPP, OPP_DATE_LABEL, OPP_KIND_LABEL, OPP_STATUS_COLOR, OPP_STATUS_LABEL, type FileRec, type OppDate, type OppDateKind, type OppKind, type OppStatus, type Opportunity, type RequiredDoc } from '../lib/types';
 
@@ -131,6 +134,8 @@ function IntakeDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const [ex, setEx] = useState<Extracted | null>(null);
   const [src, setSrc] = useState<{ text: string | null; url: string | null }>({ text: null, url: null });
   const [makeTasks, setMakeTasks] = useState(true);
+  const [tplPick, setTplPick] = useState(false);
+  const [tplTasks, setTplTasks] = useState<OppSnap | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   async function analyze() {
@@ -177,6 +182,7 @@ function IntakeDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
           due_date: dl ? clampDue(addDays(dl.date, -Math.max(0, t.days_before_deadline))) : null, source: 'ai' }));
         const { error: e3 } = await supabase.from('tasks').insert(rows); if (e3) throw e3;
       }
+      if (tplTasks?.tasks?.length) await applyOppTasks(o.id, tplTasks, dl?.date ?? null);
       ['opps', 'tasks', 'cal', 'year'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       toast.ok('Opportunity created; dates added to the calendar, reminders queued');
       onClose(); onCreated(o.id);
@@ -186,6 +192,8 @@ function IntakeDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const set = <K extends keyof Extracted>(k: K, v: Extracted[K]) => setEx((s) => (s ? { ...s, [k]: v } : s));
   return (
     <Dialog title={ex ? 'Review and save' : 'New opportunity'} onClose={onClose} wide>
+      {tplPick && <TemplatePicker kind="opportunity" title="Start from a template" blankLabel="Empty form" onClose={() => setTplPick(false)} onBlank={() => setEx({ ...EMPTY })}
+        onPick={(t) => { const c = t.content as OppSnap; setTplTasks(c); setEx({ ...EMPTY, title: '', kind: (c.kind as OppKind) ?? 'open_call', requirements: c.requirements ?? null, artwork_requirements: c.artwork_requirements ?? null, fee_note: c.fee_note ?? null, required_documents: c.required_docs ?? [] } as Extracted); }} />}
       {!ex ? (
         <div style={{ display: 'grid', gap: 12 }}>
           <div className="seg">{([['text', 'Paste text'], ['pdf', 'Upload PDF'], ['url', 'Link'], ['manual', 'Enter manually']] as const).map(([k, l]) => <button type="button" key={k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}>{l}</button>)}</div>
@@ -196,6 +204,7 @@ function IntakeDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
           {err && <div className="error">{err}</div>}
           <div className="foot"><span /><div className="row">
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+            {mode === 'manual' && <button type="button" className="btn btn-glass" onClick={() => setTplPick(true)}><LayoutTemplate size={15} />From a template</button>}
             {mode === 'manual' ? <button type="button" className="btn btn-primary" onClick={() => setEx({ ...EMPTY })}>Continue</button>
               : <button type="button" className="btn btn-primary" disabled={busy} onClick={analyze}><Sparkles size={15} />{busy ? 'Analyzing…' : 'Analyze'}</button>}
           </div></div>
@@ -323,6 +332,7 @@ function OpportunityDetail({ id }: { id: string }) {
     <>
       <PageHead title={o.title}>
         <Link className="btn btn-glass btn-sm" to="/opportunities"><ArrowLeft size={14} />All opportunities</Link>
+        <RecordMenu kind="opportunity" id={o.id} title={o.title} icon="📣" href={`/opportunities/${o.id}`} />
  <select id="od-status" className="select" style={{ width: 'auto', borderColor: OPP_STATUS_COLOR[o.status], fontWeight: 600 }} value={o.status} onChange={(e) => upd({ status: e.target.value as OppStatus })}>
           {PIPE.map((s) => <option key={s} value={s}>{OPP_STATUS_LABEL[s]}</option>)}
         </select>

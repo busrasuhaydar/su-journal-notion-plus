@@ -13,6 +13,7 @@ import { todayKey } from '../lib/dates';
 import { useEditors } from '../components/Editors';
 import { useToast } from '../components/ui';
 import { QuickLinks } from '../components/QuickLinks';
+import { SideTree } from '../components/SideTree';
 import { ChevronDown, ChevronRight, FolderPlus, PinOff, Trash2 } from 'lucide-react';
 import { useProfile } from '../lib/data';
 import { useFavorites, usePrefsWriter, type NavRef } from '../lib/ui';
@@ -234,6 +235,7 @@ export function IndexSheet({ onClose, pins, setPins }: { onClose: () => void; pi
         </div>
       )}
       <QuickLinks onNavigate={onClose} compact />
+      <SideTree onNavigate={onClose} compact />
       <div className="cr-index">
         {names.ordered.map((n) => {
           const on = isActive(loc.pathname, n);

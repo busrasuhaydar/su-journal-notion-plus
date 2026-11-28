@@ -13,6 +13,8 @@ export interface UiPrefs {
   boxes?: Record<string, Record<string, import('./freeform').Box>>; renames?: Record<string, string>; hidden_ui?: string[]; canvas?: Record<string, import('./freeform').CanvasItem[]>;
   defs?: import('./defs').Defs; calendar?: import('./defs').CalPrefs; look?: import('./defs').LookPrefs; recent_blocks?: string[];
   editor?: import('../components/editor/toolbar').EditorPrefs;
+  default_templates?: Partial<Record<import('./templates').TemplateKind, string>>;
+  tree_open?: Record<string, boolean>;
 }
 export function useHomePrefs() {
   const ui: UiPrefs = useProfile().data?.ui_prefs ?? {};
