@@ -13,12 +13,11 @@ import { NAV } from '../crystal/Nav';
 import { supabase } from '../lib/supabase';
 import { todayKey } from '../lib/dates';
 import { usePrefsWriter, type UiPrefs } from '../lib/ui';
-import { RenameDialog, useEditMode } from '../lib/layout';
+import { RenameDialog, Sortable, useEditMode, useSortItem } from '../lib/layout';
 import { listBoxes, renamableAt, routeKey, useFreeActions, type CanvasItem } from '../lib/freeform';
 
 const COLORS = ['#FFF2A8', '#FFD3EA', '#CDEBFF', '#D7F8E0', '#EAD9FF', '#FFE0C7'];
 const uid = () => `c_${Math.random().toString(36).slice(2, 9)}`;
-const wide = () => window.innerWidth > 760;
 
 // ── Bağlantı seçici ──
 export function LinkPicker({ onPick, onClose }: { onPick: (href: string, label: string) => void; onClose: () => void }) {
@@ -65,30 +64,36 @@ export function LinkPicker({ onPick, onClose }: { onPick: (href: string, label: 
 }
 
 // ── Tuval ──
-function ItemView({ it, wrapW, edit, patch, remove, onLink, onRename }: { it: CanvasItem; wrapW: number; edit: boolean; patch: (p: Partial<CanvasItem>) => void; remove: () => void; onLink: () => void; onRename: () => void }) {
+function ItemView({ it, edit, patch, remove, onLink, onRename }: { it: CanvasItem; edit: boolean; patch: (p: Partial<CanvasItem>) => void; remove: () => void; onLink: () => void; onRename: () => void }) {
+  const sort = useSortItem(it.id, !edit);
   const nav = useNavigate();
   const [live, setLive] = useState<Partial<CanvasItem> | null>(null);
   const v = { ...it, ...live };
   const [text, setText] = useState(it.text ?? '');
   const tm = useRef<number>();
   useEffect(() => { setText(it.text ?? ''); }, [it.text]);
-  function drag(e: React.PointerEvent, mode: 'move' | 'size') {
+  useEffect(() => { setLive(null); }, [it.x, it.y, it.w, it.h]);
+  /** Resize only: items sit in a row under the page content (no free x/y, so nothing overlaps). Order = drag handle. */
+  function drag(e: React.PointerEvent) {
+    if (e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
     const sx = e.clientX, sy = e.clientY, b = { ...it }; let cur: Partial<CanvasItem> = {};
+    const maxW = (e.currentTarget as HTMLElement).closest('.cv-layer')?.getBoundingClientRect().width ?? 900;
     const mv = (ev: PointerEvent) => {
       const dx = ev.clientX - sx, dy = ev.clientY - sy;
-      cur = mode === 'move' ? { x: Math.max(0, Math.min(96, b.x + (dx / wrapW) * 100)), y: Math.max(0, b.y + dy) } : { w: Math.max(80, b.w + dx), h: Math.max(32, b.h + dy) };
+      cur = { w: Math.min(maxW, Math.max(120, Math.round((b.w + dx) / 8) * 8)), h: Math.max(40, Math.round((b.h + dy) / 8) * 8) };
       setLive(cur);
     };
-    const up = () => { window.removeEventListener('pointermove', mv); setLive(null); patch(cur); };
+    // keep showing the dragged position until the saved item catches up (no jump back)
+    const up = () => { window.removeEventListener('pointermove', mv); if (Object.keys(cur).length) patch(cur); else setLive(null); };
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up, { once: true });
   }
   const go = () => { if (edit || !v.href) return; if (/^https?:/.test(v.href)) window.open(v.href, '_blank', 'noopener'); else nav(v.href); };
   return (
-    <div className={`cv-item cv-${v.kind}${edit ? ' cv-edit' : ''}`} style={{ left: `${v.x}%`, top: v.y, width: v.w, minHeight: v.h, ['--cv' as string]: v.color ?? COLORS[0] }}>
+    <div ref={sort.ref as never} className={`cv-item cv-${v.kind}${edit ? ' cv-edit' : ''}${sort.dragging ? ' cv-drag' : ''}`} style={{ ...sort.style, width: v.w, minHeight: v.h, ['--cv' as string]: v.color ?? COLORS[0] }}>
       {edit && (
         <div className="cv-bar fx-ui">
-          <button type="button" className="fx-b fx-grip" aria-label="Move" onPointerDown={(e) => drag(e, 'move')}><GripVertical size={14} /></button>
+          <button type="button" className="fx-b fx-grip" aria-label="Drag to reorder" title="Drag to reorder" {...sort.handle}><GripVertical size={14} /></button>
           {v.kind !== 'note' && <button type="button" className="fx-b" aria-label="Rename" onClick={onRename}><Pencil size={13} /></button>}
           {v.kind === 'link' && <button type="button" className="fx-b" aria-label="Change link" onClick={onLink}><Link2 size={13} /></button>}
           <button type="button" className="fx-b" aria-label="Color" onClick={() => patch({ color: COLORS[(COLORS.indexOf(v.color ?? COLORS[0]) + 1) % COLORS.length] })}><Palette size={13} /></button>
@@ -98,7 +103,7 @@ function ItemView({ it, wrapW, edit, patch, remove, onLink, onRename }: { it: Ca
       {v.kind === 'note' && <textarea className="cv-note" value={text} placeholder="Note…" aria-label="Note" onChange={(e) => { setText(e.target.value); clearTimeout(tm.current); const x = e.target.value; tm.current = window.setTimeout(() => patch({ text: x }), 700); }} onBlur={() => text !== (it.text ?? '') && patch({ text })} />}
       {v.kind === 'link' && <button type="button" className="cv-link" onClick={go}>{/^https?:/.test(v.href ?? '') ? <ExternalLink size={15} /> : <Link2 size={15} />}<span>{v.text || 'Link'}</span></button>}
       {v.kind === 'label' && <div className="cv-label">{v.text || 'Label'}</div>}
-      {edit && <span className="fx-h fx-hc" onPointerDown={(e) => drag(e, 'size')} />}
+      {edit && <span className="fx-rs fx-rs-c" title="Drag to resize" onPointerDown={drag} />}
     </div>
   );
 }
@@ -111,17 +116,24 @@ export function CanvasLayer() {
   const { on } = useEditMode();
   const items = ui.canvas?.[rk] ?? [];
   const ref = useRef<HTMLDivElement>(null);
-  const [wrapW, setWrapW] = useState(900);
   const [pick, setPick] = useState<{ x: number; y: number } | null>(null);
   const [edit, setEdit] = useState<{ id: string; text: string } | null>(null);
   const set = (f: (l: CanvasItem[]) => CanvasItem[]) => write((u) => ({ ...u, canvas: { ...(u.canvas ?? {}), [rk]: f(u.canvas?.[rk] ?? []) } }));
-  useEffect(() => { const f = () => setWrapW(ref.current?.parentElement?.getBoundingClientRect().width ?? 900); f(); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
   const at = (cx?: number, cy?: number) => {
     const r = ref.current?.parentElement?.getBoundingClientRect();
     if (!r || cx == null || cy == null) return { x: 30, y: ((document.querySelector('.cb-scroll') as HTMLElement | null)?.scrollTop ?? 0) + 120 };
     return { x: Math.max(0, Math.min(90, ((cx - r.left) / r.width) * 100)), y: Math.max(0, cy - r.top) };
   };
-  const add = (it: Omit<CanvasItem, 'id'>) => set((l) => [...l, { ...it, id: uid() }]);
+  // new items go to the end of the row (y = order key)
+  const add = (it: Omit<CanvasItem, 'id'>) => set((l) => [...l, { ...it, x: 0, y: (l.reduce((m, x) => Math.max(m, x.y), 0) || 0) + 10, id: uid() }]);
+  const ordered = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
+  const reorder = (from: string, to: string) => set((l) => {
+    const ids = [...l].sort((a, b) => a.y - b.y || a.x - b.x).map((x) => x.id);
+    const a = ids.indexOf(from), b = ids.indexOf(to);
+    if (a < 0 || b < 0) return l;
+    ids.splice(b, 0, ids.splice(a, 1)[0]);
+    return l.map((x) => ({ ...x, x: 0, y: (ids.indexOf(x.id) + 1) * 10 }));
+  });
   useEffect(() => {
     const h = (e: Event) => {
       const d = (e as CustomEvent<{ kind: CanvasItem['kind']; cx?: number; cy?: number }>).detail;
@@ -136,11 +148,13 @@ export function CanvasLayer() {
   if (!items.length && !pick) return <div ref={ref} className="cv-layer" aria-hidden="true" />;
   return (
     <div ref={ref} className="cv-layer">
-      {items.map((it) => (
-        <ItemView key={it.id} it={it} wrapW={wrapW} edit={on && wide()}
-          patch={(p) => set((l) => l.map((x) => (x.id === it.id ? { ...x, ...p } : x)))} remove={() => set((l) => l.filter((x) => x.id !== it.id))}
-          onLink={() => setPick({ x: it.x, y: it.y })} onRename={() => setEdit({ id: it.id, text: it.text ?? '' })} />
-      ))}
+      <Sortable ids={ordered.map((x) => x.id)} onMove={reorder} disabled={!on}>
+        {ordered.map((it) => (
+          <ItemView key={it.id} it={it} edit={on}
+            patch={(p) => set((l) => l.map((x) => (x.id === it.id ? { ...x, ...p } : x)))} remove={() => set((l) => l.filter((x) => x.id !== it.id))}
+            onLink={() => setPick({ x: it.x, y: it.y })} onRename={() => setEdit({ id: it.id, text: it.text ?? '' })} />
+        ))}
+      </Sortable>
       {pick && <LinkPicker onClose={() => setPick(null)} onPick={(href, label) => {
         const existing = items.find((i) => Math.abs(i.x - pick.x) < 0.01 && Math.abs(i.y - pick.y) < 0.01 && i.kind === 'link');
         if (existing) set((l) => l.map((x) => (x.id === existing.id ? { ...x, href } : x)));

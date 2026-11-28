@@ -27,21 +27,27 @@ export const NAV: NavItem[] = [
   { to: '/day', match: '/day', label: 'Daily Plan', short: 'Day', Icon: CalendarHeart, hint: 'Hour-by-hour plan, journal' },
   { to: '/tasks', match: '/tasks', label: 'Tasks', short: 'Tasks', Icon: CheckSquare, hint: 'All to-dos' },
   { to: '/projects', match: '/projects', label: 'My Projects', short: 'Projects', Icon: FolderHeart, hint: 'Exhibitions, collections' },
-  { to: '/gallery', match: '/gallery', label: 'Gallery', short: 'Gallery', Icon: Images, hint: 'Shared gallery, NFT artworks' },
-  { to: '/artworks', match: '/artworks', label: 'Artworks', short: 'Artworks', Icon: Frame, hint: 'Inventory, certificates, price lists' },
-  { to: '/collections', match: '/collections', label: 'My Collections', short: 'Collection', Icon: Gem, hint: '530 artworks' },
   { to: '/inbox', match: '/inbox', label: 'Inbox', short: 'Inbox', Icon: Inbox, hint: 'Shared & quick notes' },
   { to: '/pages', match: '/pages', label: 'Pages', short: 'Pages', Icon: NotebookTabs, hint: 'Free pages, notes' },
   { to: '/ideas', match: '/ideas', label: 'Ideas & Notes', short: 'Notes', Icon: Lightbulb, hint: 'On My Mind' },
+  { to: '/tags', match: '/tags', label: 'Tags', short: 'Tags', Icon: Hash, hint: 'Everything by #tag' },
+  { to: '/summary', match: '/summary', label: 'Month in Review', short: 'Review', Icon: Sparkles, hint: 'Monthly & yearly summary to share' },
+  // Studio group
+  { to: '/gallery', match: '/gallery', label: 'Gallery', short: 'Gallery', Icon: Images, hint: 'Shared gallery, NFT artworks' },
+  { to: '/artworks', match: '/artworks', label: 'Artworks', short: 'Artworks', Icon: Frame, hint: 'Inventory, certificates, price lists' },
+  { to: '/collections', match: '/collections', label: 'My Collections', short: 'Collection', Icon: Gem, hint: '530 artworks' },
   { to: '/opportunities', match: '/opportunities', label: 'Exhibitions & Opportunities', short: 'Opportunities', Icon: Landmark, hint: 'Applications, dates' },
   { to: '/kit', match: '/kit', label: 'Application Kit', short: 'Kit', Icon: BriefcaseBusiness, hint: 'Bio, CV, statement · TR/EN' },
   { to: '/social', match: '/social', label: 'Social Media', short: 'Social', Icon: Megaphone, hint: 'Posting plan' },
   { to: '/contacts', match: '/contacts', label: 'Contacts', short: 'Contacts', Icon: Users, hint: 'Galleries, curators' },
-  { to: '/tags', match: '/tags', label: 'Tags', short: 'Tags', Icon: Hash, hint: 'Everything by #tag' },
-  { to: '/summary', match: '/summary', label: 'Month in Review', short: 'Review', Icon: Sparkles, hint: 'Monthly & yearly summary to share' },
+  // Settings group
   { to: '/files', match: '/files', label: 'Files', short: 'Files', Icon: Files, hint: 'Documents, images' },
-  { to: '/settings', match: '/settings', label: 'Settings', short: 'Settings', Icon: Settings, hint: 'Preferences, notifications' },
+  { to: '/templates', match: '/templates', label: 'Templates', short: 'Templates', Icon: LayoutTemplate, hint: 'Saved templates' },
+  { to: '/trash', match: '/trash', label: 'Trash', short: 'Trash', Icon: Trash2, hint: 'Deleted items' },
+  { to: '/settings', match: '/settings', label: 'Preferences', short: 'Settings', Icon: Settings, hint: 'Preferences, notifications' },
 ];
+/** Default menu groups (used until the user changes the menu groups in edit mode). Each group holds the items after it. */
+export const DEFAULT_NAV_GROUPS = [{ id: 'g_studio', label: 'Studio', before: '/gallery' }, { id: 'g_settings', label: 'Settings', before: '/files' }];
 export const isActive = (pathname: string, n: NavItem) => (n.match === '/' ? pathname === '/' : pathname === n.match || pathname.startsWith(n.match + '/'));
 export const openSearch = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }));
 
@@ -60,15 +66,21 @@ export function useNavLayout() {
   const ui = useProfile().data?.ui_prefs ?? {};
   const write = usePrefsWriter();
   const pins = ui.nav_pins ?? [];
-  const groups = ui.layout?.nav?.groups ?? [];
-  const lay = useLayout('nav', [
+  const own = ui.layout?.nav?.groups;
+  const groups = own ?? DEFAULT_NAV_GROUPS.map(({ id, label }) => ({ id, label }));
+  const lay = useLayout('nav', own ? [
     ...NAV.map((n) => ({ id: n.match, label: n.label, icon: n.Icon })),
     ...pins.map((p) => ({ id: `pin:${p.id}`, label: p.label, icon: Pin })),
     ...groups.map((g) => ({ id: g.id, label: g.label })),
+  ] : [
+    // default: Studio and Settings groups sit right before their first item; pins go before the groups
+    ...NAV.flatMap((n) => { const g = DEFAULT_NAV_GROUPS.find((x) => x.before === n.match); const it = { id: n.match, label: n.label, icon: n.Icon }; return g ? [{ id: g.id, label: g.label }, it] : [it]; })
+      .flatMap((d) => (d.id === 'g_studio' ? [...pins.map((p) => ({ id: `pin:${p.id}`, label: p.label, icon: Pin })), d] : [d])),
   ], { register: false });
   const togglePin = (r: NavRef) => write((u) => { const l = u.nav_pins ?? []; return { ...u, nav_pins: l.some((x) => x.id === r.id) ? l.filter((x) => x.id !== r.id) : [...l, r] }; });
-  const addGroup = () => lay.set((l) => ({ ...l, groups: [...(l.groups ?? []), { id: `g_${Date.now().toString(36)}`, label: 'New group' }] }));
-  const delGroup = (id: string) => lay.set((l) => ({ ...l, groups: (l.groups ?? []).filter((g) => g.id !== id), order: (l.order ?? []).filter((x) => x !== id) }));
+  const cur = (l: { groups?: { id: string; label: string }[] }) => l.groups ?? groups;
+  const addGroup = () => lay.set((l) => ({ ...l, order: l.order ?? lay.items.map((i) => i.id), groups: [...cur(l), { id: `g_${Date.now().toString(36)}`, label: 'New group' }] }));
+  const delGroup = (id: string) => lay.set((l) => ({ ...l, groups: cur(l).filter((g) => g.id !== id), order: (l.order ?? lay.items.map((i) => i.id)).filter((x) => x !== id) }));
   const collapse = (id: string) => lay.set((l) => { const c = l.collapsed ?? []; return { ...l, collapsed: c.includes(id) ? c.filter((x) => x !== id) : [...c, id] }; });
   return { lay, pins, groups, togglePin, addGroup, delGroup, collapse };
 }

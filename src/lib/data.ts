@@ -4,6 +4,8 @@ import { currentCity, getPref } from './prefs';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient, QueryClient } from '@tanstack/react-query';
 import type { Session } from '@supabase/supabase-js';
+import { prefsSync } from './prefsSync';
+import { setUserData } from './i18n';
 import { supabase, sha256, slugify } from './supabase';
 import { addDays, dayKeyOf, hhmm, minutesOf, toInstant, todayKey, type DayKey } from './dates';
 import type { CalEvent, CalendarEntry, FileRec, Holiday, JournalBlock, JournalDay, Profile, Project, ProjectProgress, Task } from './types';
@@ -72,6 +74,15 @@ const TABLE_KEYS: Record<string, string[][]> = {
   property_defs: [['propdefs']],
   saved_views: [['views']],
 };
+// The user's own words are never translated by the EN/TR switch: feed the cached records to the i18n engine.
+// Notifications are system messages, so they stay translatable.
+// System data (not written by the user) stays translatable: notifications, holidays, weather.
+const SYSTEM_DATA = new Set(['notifications', 'holidays', 'weather']);
+{
+  let tm = 0;
+  const feed = () => { tm = 0; setUserData(queryClient.getQueryCache().getAll().filter((q) => !SYSTEM_DATA.has(String(q.queryKey[0]))).map((q) => q.state.data)); };
+  queryClient.getQueryCache().subscribe(() => { if (!tm) tm = window.setTimeout(feed, 250); });
+}
 export function useRealtime(enabled: boolean) {
   const qc = useQueryClient();
   useEffect(() => {
@@ -92,8 +103,15 @@ export function useProfile() {
   return useQuery({
     queryKey: ['profile'],
     queryFn: async () => {
+      const v0 = prefsSync.version;
       const { data: u } = await supabase.auth.getUser();
-      return run<Profile>(supabase.from('profiles').select('*').eq('id', u.user!.id).single());
+      const p = await run<Profile>(supabase.from('profiles').select('*').eq('id', u.user!.id).single());
+      // a layout save is in flight or happened during this fetch: keep the local layout (server copy may be older)
+      if (prefsSync.pending > 0 || prefsSync.version !== v0) {
+        const local = queryClient.getQueryData<Profile>(['profile'])?.ui_prefs;
+        if (local) return { ...p, ui_prefs: local };
+      }
+      return p;
     },
   });
 }
@@ -477,7 +495,7 @@ export function useProjectContacts() {
 
 // ── Ideas ve notlar ─────────────────────────────────
 export function useIdeas() {
-  return useQuery({ queryKey: ['ideas'], queryFn: () => run<Idea[]>(supabase.from('ideas').select('*').is('deleted_at', null).order('created_at', { ascending: false })) });
+  return useQuery({ queryKey: ['ideas'], queryFn: () => run<Idea[]>(supabase.from('ideas').select('*').is('deleted_at', null).order('updated_at', { ascending: false })) });
 }
 export function useNotes(projectId: string) {
   return useQuery({ queryKey: ['notes', projectId], queryFn: () => run<Note[]>(supabase.from('notes').select('*').eq('project_id', projectId).is('deleted_at', null).order('created_at', { ascending: false })) });

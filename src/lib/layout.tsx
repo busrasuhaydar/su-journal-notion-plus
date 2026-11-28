@@ -85,8 +85,8 @@ export function useResetScreens() {
 // ── Sürükle-bırak ──
 export function Sortable({ ids, onMove, children, disabled }: { ids: string[]; onMove: (from: string, to: string) => void; children: ReactNode; disabled?: boolean }) {
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 10 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const end = (e: DragEndEvent) => { if (e.over && e.active.id !== e.over.id) onMove(String(e.active.id), String(e.over.id)); };
@@ -177,7 +177,7 @@ export function EditBar() {
   const list = [...screens].filter((s) => s !== 'nav');
   return (
     <div className="ed-bar" ref={ref} role="status">
-      <span className="ed-bar-t"><Pencil size={14} /> Drag <GripVertical size={13} /> to move · pull edges to resize · <Eye size={13} /> hide · <Pencil size={12} /> rename · right-click anywhere</span>
+      <span className="ed-bar-t"><Pencil size={14} /> Drag <GripVertical size={13} /> to reorder · drag a corner or edge to resize freely · <Eye size={13} /> hide · <Pencil size={12} /> rename</span>
       {ask ? (
         <span className="row" style={{ gap: 6 }}>
           <span className="small">Reset this screen?</span>

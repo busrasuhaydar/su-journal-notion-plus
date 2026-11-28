@@ -1,5 +1,6 @@
 import { CanvasLayer, ContextMenuLayer } from './FreeCanvas';
 import { BoxOverlay, useFreeformEngine } from '../lib/freeform';
+import { LangToggle } from './LangToggle';
 import { Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -150,7 +151,7 @@ function ShellInner() {
             <Bow className="cr-medal-bow" />
             {medalAva ? <img className="cr-medal-ava" src={medalAva} alt="" /> : <span className="cr-medal-t">Su's<br />Magical<br />Journal</span>}
           </Link>
-          <div className="cr-hello"><b>Merhaba {profile.data?.display_name ?? 'Su'} ♡</b><span>Your dreams are always with you.</span></div>
+          <div className="cr-hello"><b>Hello {profile.data?.display_name ?? 'Su'} ♡</b><span>Your dreams are always with you.</span></div>
           <DesktopNav />
           <QuickLinks />
           <SideTree />
@@ -166,6 +167,7 @@ function ShellInner() {
             <Link to="/" className="cb-top-brand">Su's Magical Journal</Link>
             <div className="utilbar">
               <OfflineBadge />
+              <LangToggle />
               <EditToggle />
               <QuickSearch />
               <NotificationBell />

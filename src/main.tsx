@@ -33,8 +33,10 @@ const ContactsPage = lazy(() => import('./pages/Contacts'));
 const IdeasPage = lazy(() => import('./pages/Ideas'));
 import { applySimple } from './lib/prefs';
 import { startAutoIcons } from './lib/autoIcons';
+import { startI18n } from './lib/i18n';
 applySimple();
 startAutoIcons();
+startI18n();
 const NftCollectionsPage = lazy(() => import('./pages/NftCollections'));
 const ProjectWorkspace = lazy(() => import('./pages/project/Workspace'));
 const OpportunitiesPage = lazy(() => import('./pages/Opportunities'));
@@ -49,6 +51,8 @@ const KitPage = lazy(() => import('./pages/Kit'));
 const TagsPage = lazy(() => import('./pages/Tags'));
 const PagePrint = lazy(() => import('./pages/PagePrint'));
 const SummaryPage = lazy(() => import('./pages/Summary'));
+const TemplatesPage = lazy(() => import('./pages/Library').then((m) => ({ default: m.TemplatesPage })));
+const TrashPage = lazy(() => import('./pages/Library').then((m) => ({ default: m.TrashPage })));
 import { todayKey } from './lib/dates';
 import { CAL } from './lib/defs';
 import { LegacyRedirect } from './lib/legacyRoutes';
@@ -96,6 +100,8 @@ function App() {
           <Route path="gallery" element={<CommonGallery />} />
           <Route path="files" element={<FilesPage />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="templates" element={<TemplatesPage />} />
+          <Route path="trash" element={<TrashPage />} />
           <Route path="summary/:period?" element={<SummaryPage />} />
           <Route path="*" element={<LegacyRedirect />} />
         </Route>

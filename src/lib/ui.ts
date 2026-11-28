@@ -1,7 +1,9 @@
 // Home özelleştirmesi (profiles.ui_prefs): kart başlıkları, göster/gizle, Boston saati. Cihazlar arasında eşitlenir.
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useProfile, useUpdateProfile } from './data';
+import { useProfile } from './data';
+import { supabase } from './supabase';
+import { prefsSync } from './prefsSync';
 import type { Profile } from './types';
 
 /** Favori / son açılan öğe (sayfa, proje, eser, etiket…). */
@@ -9,6 +11,7 @@ export interface NavRef { kind: 'page' | 'project' | 'artwork' | 'tag' | 'opport
 export interface UiPrefs {
   titles?: Record<string, string>; hide?: string[]; boston?: boolean; avatar?: string | null; bg?: string | null; favorites?: NavRef[]; recent_items?: NavRef[];
   layout?: Record<string, import('./layout').ScreenLayout>; home_presets?: Record<string, import('./layout').ScreenLayout>; home_active?: string;
+  todo_hidden?: string[]; // completed to-dos removed from the Home card (still in Tasks)
   dock?: string[]; nav_pins?: NavRef[]; sort?: Record<string, string>; view?: Record<string, string>;
   boxes?: Record<string, Record<string, import('./freeform').Box>>; renames?: Record<string, string>; hidden_ui?: string[]; canvas?: Record<string, import('./freeform').CanvasItem[]>;
   defs?: import('./defs').Defs; calendar?: import('./defs').CalPrefs; look?: import('./defs').LookPrefs; recent_blocks?: string[];
@@ -30,15 +33,26 @@ export const bostonTime = (d: Date) => new Intl.DateTimeFormat('en-GB', { timeZo
 export const bostonDay = (d: Date) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' }).format(d);
 
 // ── Favoriler ve son açılanlar (profiles.ui_prefs: cihazlar arasında eşitlenir) ──
+/** Layout writes: applied locally at once, saved one after another (latest wins). While saves are in flight, profile
+ *  refetches (own mutation, realtime echo) are skipped so an older server copy never snaps the layout back (jitter). */
+let prefsChain: Promise<unknown> = Promise.resolve();
 export function usePrefsWriter() {
   const qc = useQueryClient();
-  const update = useUpdateProfile();
   return (f: (ui: UiPrefs) => UiPrefs) => {
     const cur = qc.getQueryData<Profile>(['profile']);
     if (!cur) return;
     const next = f(cur.ui_prefs ?? {});
+    prefsSync.version++;
     qc.setQueryData<Profile>(['profile'], { ...cur, ui_prefs: next });
-    update.mutate({ ui_prefs: next });
+    prefsSync.pending++;
+    prefsChain = prefsChain.then(async () => {
+      try {
+        const latest = qc.getQueryData<Profile>(['profile'])?.ui_prefs ?? next;
+        const { error } = await supabase.from('profiles').update({ ui_prefs: latest }).eq('id', cur.id);
+        if (error) throw error;
+      } catch (e) { console.error('ui_prefs save', e); if (prefsSync.pending === 1) void qc.invalidateQueries({ queryKey: ['profile'] }); }
+      finally { prefsSync.pending--; }
+    });
   };
 }
 export function useFavorites() {
