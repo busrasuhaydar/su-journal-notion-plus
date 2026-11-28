@@ -38,7 +38,10 @@ export default function PagePrint() {
       case 'embed': return <p key={b.id}>▶ <span className="pp-url">{b.content.url}</span>{b.content.url && !embedSrc(b.content.url) ? '' : ''}</p>;
       case 'task': { const tk = tasks.data?.find((x) => x.id === b.task_id); return tk ? <p key={b.id} className="pp-li">{tk.status === 'done' ? '☑' : '☐'} {tk.title}</p> : null; }
       case 'page': return <p key={b.id}>→ {titleOf(b.ref_page_id ?? '') ?? b.content.title}</p>;
-      case 'button': return null;
+      case 'button': case 'view': case 'synced': return null;
+      case 'toggle': return <p key={b.id} style={st}>▸ {t}</p>;
+      case 'code': return <pre key={b.id} className="pp-code" style={{ ...st, whiteSpace: 'pre-wrap', fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12.5 }}>{b.content.text}</pre>;
+      case 'table': return <table key={b.id} className="pp-table" style={{ borderCollapse: 'collapse', margin: '8px 0' }}><tbody>{(b.content.cells ?? []).map((r, i) => <tr key={i}>{r.map((c, j) => { const C = i === 0 && b.content.header ? 'th' : 'td'; return <C key={j} style={{ border: '1px solid #ddd', padding: '4px 8px', textAlign: 'left' }}>{c}</C>; })}</tr>)}</tbody></table>;
       default: return <p key={b.id} style={st}>{t}</p>;
     }
   };

@@ -90,7 +90,7 @@ export default function SettingsPage() {
         <p className="small" style={{ marginTop: 0 }}>You can download all your records (tasks, events, projects, journal, file list) as a single JSON file. The files themselves stay in Supabase Storage.</p>
         <div className="row">
           <button type="button" className="btn btn-glass" onClick={exportAll} disabled={exporting}><Download size={15} />{exporting ? 'Preparing…' : 'Prepare export'}</button>
-          {exportUrl && <a className="btn btn-primary" href={exportUrl} download={`su-magical-journal-${todayKey()}.json`}>Download JSON file</a>}
+          {exportUrl && <a className="btn btn-primary" href={exportUrl} download={`su-journal-notion-plus-${todayKey()}.json`}>Download JSON file</a>}
         </div>
       </section>
     </>

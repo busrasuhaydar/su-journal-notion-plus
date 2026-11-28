@@ -1,3 +1,4 @@
+import { DbPage, DbToggle, useDbMode } from '../components/db/DbSwitch';
 import { DragList, DragRow, SortPicker, sortList, useListPrefs, useReorder } from '../lib/listSort';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -13,6 +14,7 @@ import { slugify, supabase } from '../lib/supabase';
 import { IDEA_CATEGORY_LABEL, type Idea, type IdeaCategory } from '../lib/types';
 
 export default function IdeasPage() {
+  const [dbOn, toggleDb] = useDbMode('ideas');
   const ideas = useIdeas();
   const projects = useProjects();
   const nfts = useNfts();
@@ -22,9 +24,10 @@ export default function IdeasPage() {
   const lp = useListPrefs('ideas', 'date');
   const reorder = useReorder('ideas', [['ideas']]);
   const list = sortList((ideas.data ?? []).filter((i) => (!cat || i.category === cat) && (showArchived || i.status !== 'archived')), lp.mode, { date: (i) => i.created_at, desc: true, name: (i) => i.title });
+  if (dbOn) return <DbPage title="Ideas & Notes" entity="idea" toggle={toggleDb} />;
   return (
     <>
-      <PageHead title="Ideas & Notes"><button type="button" className="btn btn-primary" onClick={() => setEdit({ category: (cat || 'art') as IdeaCategory })}><Plus size={15} />New idea</button></PageHead>
+      <PageHead title="Ideas & Notes"><DbToggle on={false} toggle={toggleDb} /><button type="button" className="btn btn-primary" onClick={() => setEdit({ category: (cat || 'art') as IdeaCategory })}><Plus size={15} />New idea</button></PageHead>
       <div className="row">
         <div className="seg" style={{ flexWrap: 'wrap' }}>
           <button type="button" className={cat === '' ? 'on' : ''} onClick={() => setCat('')}>All</button>

@@ -12,6 +12,7 @@ export interface UiPrefs {
   dock?: string[]; nav_pins?: NavRef[]; sort?: Record<string, string>; view?: Record<string, string>;
   boxes?: Record<string, Record<string, import('./freeform').Box>>; renames?: Record<string, string>; hidden_ui?: string[]; canvas?: Record<string, import('./freeform').CanvasItem[]>;
   defs?: import('./defs').Defs; calendar?: import('./defs').CalPrefs; look?: import('./defs').LookPrefs; recent_blocks?: string[];
+  editor?: import('../components/editor/toolbar').EditorPrefs;
 }
 export function useHomePrefs() {
   const ui: UiPrefs = useProfile().data?.ui_prefs ?? {};

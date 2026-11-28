@@ -1,37 +1,31 @@
-// Metin içi biçim: **kalın**, *italik*, __altı çizili__, ~~üstü çizili~~, ==vurgu==, {c:renk|metin}, {h:renk|metin}, {d:tarih|etiket}, `kod`, [bağlantı](url), çıplak URL ve [[page:id|Başlık]] sayfa bağlantıları.
+// Metin içi biçim (salt okunur görünümler: geçmiş, yazdırma, günlük önizleme). Söz dizimi ve ayrıştırıcı rich.ts'de (iç içe biçimler dahil).
 import type { ReactNode } from 'react';
+import { parse, type Node2 } from './rich';
 
-const RE = /(\{[chd]:[^|}\n]{1,40}\|[^}\n]+\}|__[^_\n]+__|~~[^~\n]+~~|==[^=\n]+==|\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\[\[page:[0-9a-f-]{36}\|[^\]]*\]\]|\[[^\]\n]+\]\((?:https?:\/\/|\/)[^)\s]+\)|https?:\/\/[^\s<>()]+)/g;
 export const HAS_MARKUP = /\*|`|\[|https?:\/\/|__|~~|==|\{[chd]:/;
 export const PAGE_TOKEN = /\[\[page:([0-9a-f-]{36})\|([^\]]*)\]\]/g;
+const URL_RE = /(https?:\/\/[^\s<>()]+)/g;
 
 export function renderInline(text: string, onPage?: (id: string) => void, titleOf?: (id: string) => string | undefined): ReactNode[] {
-  const out: ReactNode[] = [];
-  let last = 0, k = 0;
-  for (const m of text.matchAll(RE)) {
-    const s = m[0], i = m.index ?? 0;
-    if (i > last) out.push(text.slice(last, i));
-    last = i + s.length;
-    const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
-    if (s.startsWith('{')) {
-      const [, t, arg, body] = /^\{([chd]):([^|}]+)\|([^}]+)\}$/.exec(s)!;
-      if (t === 'c') out.push(<span key={k++} style={{ color: arg }}>{body}</span>);
-      else if (t === 'h') out.push(<mark key={k++} style={{ background: arg }}>{body}</mark>);
-      else out.push(<span key={k++} className="date-chip" title={arg}>📅 {body}</span>);
-    } else if (s.startsWith('__')) out.push(<u key={k++}>{s.slice(2, -2)}</u>);
-    else if (s.startsWith('~~')) out.push(<s key={k++}>{s.slice(2, -2)}</s>);
-    else if (s.startsWith('==')) out.push(<mark key={k++}>{s.slice(2, -2)}</mark>);
-    else if (s.startsWith('**')) out.push(<strong key={k++}>{s.slice(2, -2)}</strong>);
-    else if (s.startsWith('`')) out.push(<code key={k++}>{s.slice(1, -1)}</code>);
-    else if (s.startsWith('[[page:')) {
-      const [, id, title] = /\[\[page:([0-9a-f-]{36})\|([^\]]*)\]\]/.exec(s)!;
-      out.push(<button type="button" key={k++} className="pg-mention" onClick={(e) => { stop(e); onPage?.(id); }}>{titleOf?.(id) ?? (title || 'Page')}</button>);
-    } else if (s.startsWith('[')) {
-      const [, label, href] = /\[([^\]]+)\]\(([^)]+)\)/.exec(s)!;
-      out.push(<a key={k++} href={href} target="_blank" rel="noopener noreferrer" onClick={stop}>{label}</a>);
-    } else if (s.startsWith('*')) out.push(<em key={k++}>{s.slice(1, -1)}</em>);
-    else out.push(<a key={k++} href={s} target="_blank" rel="noopener noreferrer" onClick={stop}>{s.replace(/^https?:\/\//, '').slice(0, 60)}</a>);
-  }
-  if (last < text.length) out.push(text.slice(last));
-  return out;
+  let k = 0;
+  const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
+  const r = (ns: Node2[]): ReactNode[] => ns.flatMap((n): ReactNode[] => {
+    if (typeof n === 'string') return n.split(URL_RE).map((p, i) => (i % 2 ? <a key={k++} href={p} target="_blank" rel="noopener noreferrer" onClick={stop}>{p.replace(/^https?:\/\//, '').slice(0, 60)}</a> : p));
+    switch (n.t) {
+      case 'b': return [<strong key={k++}>{r(n.c)}</strong>];
+      case 'i': return [<em key={k++}>{r(n.c)}</em>];
+      case 'bi': return [<strong key={k++}><em>{r(n.c)}</em></strong>];
+      case 'u': return [<u key={k++}>{r(n.c)}</u>];
+      case 's': return [<s key={k++}>{r(n.c)}</s>];
+      case 'm': return [<mark key={k++}>{r(n.c)}</mark>];
+      case 'code': return [<code key={k++}>{r(n.c)}</code>];
+      case 'c': return [<span key={k++} style={{ color: n.v }}>{r(n.c)}</span>];
+      case 'h': return [<mark key={k++} style={{ background: n.v }}>{r(n.c)}</mark>];
+      case 'd': return [<span key={k++} className="date-chip" title={n.v}>📅 {n.label}</span>];
+      case 'page': return [<button type="button" key={k++} className="pg-mention" onClick={(e) => { stop(e); onPage?.(n.id); }}>{titleOf?.(n.id) ?? (n.title || 'Page')}</button>];
+      case 'a': return [<a key={k++} href={n.href} target="_blank" rel="noopener noreferrer" onClick={stop}>{r(n.c)}</a>];
+    }
+    return [];
+  });
+  return r(parse(text));
 }

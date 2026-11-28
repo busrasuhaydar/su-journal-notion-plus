@@ -1,3 +1,4 @@
+import { DbPage, DbToggle, useDbMode } from '../components/db/DbSwitch';
 import { DragList, DragRow, SortPicker, sortList, useListPrefs, useReorder } from '../lib/listSort';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Plus, Mail, Globe, Phone, CalendarClock, Pencil } from 'lucide-react';
@@ -9,6 +10,7 @@ import { dayKeyOf, formatRelative, formatShort, hhmm, minutesOf, parseHHMM, toIn
 import { CONTACT_CATEGORY_LABEL, INTERACTION_LABEL, type Contact, type ContactCategory, type InteractionKind } from '../lib/types';
 
 export default function ContactsPage() {
+  const [dbOn, toggleDb] = useDbMode('contacts');
   const contacts = useContacts();
   const [cat, setCat] = useState('');
   const [q, setQ] = useState('');
@@ -22,9 +24,10 @@ export default function ContactsPage() {
   const due = (contacts.data ?? []).filter((c) => c.follow_up_date && c.follow_up_date <= addDays(today, 7)).sort((a, b) => a.follow_up_date!.localeCompare(b.follow_up_date!));
   const selected = contacts.data?.find((c) => c.id === sel);
 
+  if (dbOn) return <DbPage title="Contacts" entity="contact" toggle={toggleDb} />;
   return (
     <>
-      <PageHead title="Contacts"><button type="button" className="btn btn-primary" onClick={() => setEdit({})}><Plus size={15} />New contact</button></PageHead>
+      <PageHead title="Contacts"><DbToggle on={false} toggle={toggleDb} /><button type="button" className="btn btn-primary" onClick={() => setEdit({})}><Plus size={15} />New contact</button></PageHead>
       {due.length > 0 && (
         <section className="glass panel">
           <div className="panel-head"><h2>Follow-ups due</h2><span className="count">{due.length}</span></div>

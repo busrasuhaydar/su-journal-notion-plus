@@ -81,12 +81,13 @@ export function PageView({ page, pages, projectId, onOpenPage, onCreateChild, ac
   }
   useEffect(() => {
     const h = (e: Event) => { if ((e as CustomEvent<string>).detail === page.id) void stepRef.current('undo'); };
-    document.addEventListener('su:editor-undo', h);
-    return () => document.removeEventListener('su:editor-undo', h);
+    const r = (e: Event) => { if ((e as CustomEvent<string>).detail === page.id) void stepRef.current('redo'); };
+    document.addEventListener('su:editor-undo', h); document.addEventListener('su:editor-redo', r);
+    return () => { document.removeEventListener('su:editor-undo', h); document.removeEventListener('su:editor-redo', r); };
   }, [page.id]);
   const onKey = (e: RKE) => {
     const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
-    if (!mod || (e.target as HTMLElement).id === 'pg-title') return;
+    if (!mod || (e.target as HTMLElement).id === 'pg-title' || (e.target as HTMLElement).closest('.db')) return;
     if (k === 'z') { e.preventDefault(); void step(e.shiftKey ? 'redo' : 'undo'); }
     else if (k === 'y') { e.preventDefault(); void step('redo'); }
   };

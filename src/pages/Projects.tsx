@@ -1,4 +1,5 @@
 // Project listesi; kart tıklanınca proje çalışma alanı açılır.
+import { DbPage, DbToggle, useDbMode } from '../components/db/DbSwitch';
 import { DragList, DragRow, SortPicker, sortList, useListPrefs, useReorder } from '../lib/listSort';
 import { PRIORITY_ORDER } from '../lib/types';
 import { useState, type FormEvent } from 'react';
@@ -16,6 +17,7 @@ import { PRIORITY_LABEL, PROJECT_ICONS, PROJECT_STATUS_LABEL, type Priority, typ
 const COLORS = ['#E2558C', '#1FA9A6', '#F28A5C', '#9B6FE0', '#5AA9E6', '#D4A017', '#3A2131'];
 
 export default function ProjectsPage() {
+  const [dbOn, toggleDb] = useDbMode('projects');
   const projects = useProjects();
   const progress = useProgress();
   const [edit, setEdit] = useState<Partial<Project> | null>(null);
@@ -29,9 +31,10 @@ export default function ProjectsPage() {
   const plist = sortList(projects.data ?? [], lp.mode, { date: (p) => p.target_date ?? p.created_at, priority: (p) => PRIORITY_ORDER[p.priority], name: (p) => p.title });
   const mosaic = (p: Project) => { const slug = p.slug.replace('koleksiyon-', ''); const l = (nfts?.items ?? []).filter((n) => n.c === slug); return [0, 1, 2, 3].map((k) => l[Math.floor((l.length / 4) * k)]?.thumb).filter(Boolean) as string[]; };
 
+  if (dbOn) return <DbPage title="My Projects" entity="project" toggle={toggleDb} />;
   return (
     <>
-      <PageHead title="My Projects">
+      <PageHead title="My Projects"><DbToggle on={false} toggle={toggleDb} />
         <button type="button" className="btn btn-primary" onClick={() => setEdit({})}><Plus size={15} />New project</button>
       </PageHead>
 

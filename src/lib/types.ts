@@ -85,11 +85,12 @@ export const POST_STATUS_COLOR: Record<PostStatus, string> = { idea: '#CDB9F3', 
 // ── Gelişmiş projeler + Faz 3 ──────────────────────────
 export interface FileLink { id: string; file_id: string; entity_type: string; entity_id: string; caption: string | null; note: string | null; position: number; created_at: string }
 export interface Page { id: string; project_id: string | null; parent_id: string | null; title: string; icon: string | null; position: number; updated_at: string; artwork_key?: string | null; journal_day?: string | null; cover_file_id?: string | null }
-export type BlockType = 'text' | 'h1' | 'h2' | 'h3' | 'bullet' | 'numbered' | 'todo' | 'quote' | 'callout' | 'divider' | 'image' | 'file' | 'link' | 'task' | 'page' | 'embed' | 'drawing' | 'button';
+export type BlockType = 'text' | 'h1' | 'h2' | 'h3' | 'bullet' | 'numbered' | 'todo' | 'quote' | 'callout' | 'divider' | 'image' | 'file' | 'link' | 'task' | 'page' | 'embed' | 'drawing' | 'button' | 'view' | 'toggle' | 'code' | 'table' | 'synced';
 export interface PageBlock { id: string; page_id: string; type: BlockType; content: {
     text?: string; checked?: boolean; url?: string; title?: string; caption?: string;
     color?: string; bg?: string; indent?: number; row?: string; col?: number;
-    strokes?: unknown[]; w?: number; h?: number; label?: string; action?: Record<string, unknown>;
+    strokes?: unknown[]; w?: number; h?: number; label?: string; action?: Record<string, unknown>; entity?: string | null; view_id?: string | null;
+    collapsed?: boolean; lang?: string; cells?: string[][]; header?: boolean; ref?: string;
   }; file_id: string | null; task_id: string | null; ref_page_id: string | null; position: number }
 export interface EntityLink { id: string; from_type: string; from_id: string; to_type: string; to_id: string; created_at: string }
 export type OppStatus = 'to_review' | 'potential' | 'preparing' | 'submitted' | 'awaiting' | 'accepted' | 'rejected' | 'exhibiting' | 'completed' | 'withdrawn';

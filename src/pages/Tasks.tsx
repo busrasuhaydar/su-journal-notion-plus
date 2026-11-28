@@ -1,3 +1,4 @@
+import { DbPage, DbToggle, useDbMode } from '../components/db/DbSwitch';
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckSquare, FolderInput, ListChecks, Plus, Trash2 } from 'lucide-react';
@@ -14,6 +15,7 @@ import { PRIORITY_LABEL, PRIORITY_ORDER, type Task } from '../lib/types';
 import { DragList, DragRow, SortPicker, sortList, useListPrefs, useReorder, type SortMode } from '../lib/listSort';
 
 export default function TasksPage() {
+  const [dbOn, toggleDb] = useDbMode('tasks');
   const tasks = useTasks();
   const projects = useProjects();
   const { openTask } = useEditors();
@@ -73,9 +75,10 @@ export default function TasksPage() {
 
   const visible = [...groups.overdue, ...groups.today, ...groups.week, ...groups.later, ...groups.undated, ...(showDone ? [...groups.done, ...groups.cancelled] : [])];
   const nothing = !tasks.isLoading && !groups.overdue.length && !groups.today.length && !groups.week.length && !groups.later.length && !groups.undated.length;
+  if (dbOn) return <DbPage title="Tasks" entity="task" toggle={toggleDb} />;
   return (
     <>
-      <PageHead title="Tasks">
+      <PageHead title="Tasks"><DbToggle on={false} toggle={toggleDb} />
         <button type="button" className={`btn ${selecting ? 'btn-primary' : 'btn-glass'}`} aria-pressed={selecting} onClick={() => { setSelecting((x) => !x); setSel(new Set()); }}><ListChecks size={15} />Select</button>
         <button type="button" className="btn btn-primary" onClick={() => openTask({ due_date: today })}><Plus size={15} />New task</button>
       </PageHead>

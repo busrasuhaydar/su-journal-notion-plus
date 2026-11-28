@@ -1,7 +1,7 @@
 // Editör parçaları: kristal blok araç çubuğu, biçim balonu, "+" menüsü (son kullanılanlar + hazır düzenler), bağlantı yapıştırma seçimi, gömme.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  ArrowDown, ArrowUp, AtSign, Bold, Columns2, Columns3, Copy, FileText, Highlighter, IndentDecrease, IndentIncrease, Italic, LayoutGrid, Link2,
+  ArrowDown, ArrowUp, Bold, Columns2, Columns3, Copy, FileText, Highlighter, IndentDecrease, IndentIncrease, Italic, LayoutGrid, Link2,
   Palette, PanelsTopLeft, Repeat2, Rows3, Strikethrough, Trash2, Underline, Undo2, Image as ImageIcon, Code2,
 } from 'lucide-react';
 import type { BlockType } from '../../lib/types';
@@ -47,7 +47,7 @@ export function BlockTools({ a, menu, canText }: { a: ToolActions; menu: [BlockT
       {pop === 'type' && (
         <Pop onClose={() => setPop('')}>
           <div className="bt-types">
-            {menu.filter(([t]) => canText || !['text', 'h1', 'h2', 'h3', 'bullet', 'numbered', 'todo', 'quote', 'callout'].includes(t)).map(([t, l, I]) => (
+            {menu.filter(([t]) => canText || !['text', 'h1', 'h2', 'h3', 'bullet', 'numbered', 'todo', 'quote', 'callout', 'toggle', 'code'].includes(t)).map(([t, l, I]) => (
               <button key={t} type="button" onMouseDown={hold} onClick={() => { setPop(''); a.transform(t); }}><I size={15} />{l}</button>
             ))}
           </div>
@@ -65,30 +65,38 @@ export function BlockTools({ a, menu, canText }: { a: ToolActions; menu: [BlockT
   );
 }
 
-export type Fmt = 'b' | 'i' | 'u' | 's' | 'link' | 'mention' | 'page' | { color: string } | { hl: string };
-/** Metin seçilince biçim balonu. */
+export type Fmt = 'b' | 'i' | 'u' | 's' | 'code' | 'link' | 'mention' | 'page' | { color: string } | { hl: string } | { link: string };
+/** Metin seçilince biçim balonu (masaüstü). */
 export function FormatBubble({ onFmt }: { onFmt: (f: Fmt) => void }) {
-  const [pop, setPop] = useState<'' | 'color' | 'hl'>('');
+  const [pop, setPop] = useState<'' | 'color' | 'hl' | 'link'>('');
+  const [url, setUrl] = useState('');
+  const saved = useRef<Range | null>(null);
   const B = ({ label, f, children }: { label: string; f?: Fmt; children: ReactNode }) => (
     <button type="button" className="fb-btn" aria-label={label} title={label} onMouseDown={hold} onClick={() => f && onFmt(f)}>{children}</button>
   );
   return (
-    <div className="fb-bubble" role="toolbar" aria-label="Format" onMouseDown={hold}>
-      <B label="Bold" f="b"><Bold size={14} /></B>
-      <B label="Italic" f="i"><Italic size={14} /></B>
-      <B label="Underline" f="u"><Underline size={14} /></B>
-      <B label="Strikethrough" f="s"><Strikethrough size={14} /></B>
+    <div className="fb-bubble" role="toolbar" aria-label="Format" onMouseDown={(e) => { if (!(e.target as HTMLElement).closest('input')) hold(e); }}>
+      <B label="Bold (⌘B)" f="b"><Bold size={14} /></B>
+      <B label="Italic (⌘I)" f="i"><Italic size={14} /></B>
+      <B label="Underline (⌘U)" f="u"><Underline size={14} /></B>
+      <B label="Strikethrough (⌘⇧S)" f="s"><Strikethrough size={14} /></B>
+      <B label="Inline code (⌘E)" f="code"><Code2 size={14} /></B>
       <button type="button" className="fb-btn" aria-label="Text color" title="Text color" onMouseDown={hold} onClick={() => setPop(pop === 'color' ? '' : 'color')}><Palette size={14} /></button>
       <button type="button" className="fb-btn" aria-label="Highlight" title="Highlight" onMouseDown={hold} onClick={() => setPop(pop === 'hl' ? '' : 'hl')}><Highlighter size={14} /></button>
-      <B label="Link" f="link"><Link2 size={14} /></B>
-      <B label="Mention" f="mention"><AtSign size={14} /></B>
-      <B label="Link to page [[ ]]" f="page"><FileText size={14} /></B>
-      {pop && (
+      <button type="button" className="fb-btn" aria-label="Link (⌘K)" title="Link (⌘K)" onMouseDown={hold} onClick={() => { const s = window.getSelection(); saved.current = s && s.rangeCount ? s.getRangeAt(0).cloneRange() : null; setUrl(''); setPop(pop === 'link' ? '' : 'link'); }}><Link2 size={14} /></button>
+      <B label="Link to a page" f="page"><FileText size={14} /></B>
+      {(pop === 'color' || pop === 'hl') && (
         <div className="fb-sw">
-          {(pop === 'color' ? TEXT_COLORS.filter(Boolean) : HL_COLORS).map((c) => (
-            <button key={c} type="button" aria-label={c} style={pop === 'color' ? { color: c } : { background: c }} onMouseDown={hold} onClick={() => { setPop(''); onFmt(pop === 'color' ? { color: c } : { hl: c }); }}>{pop === 'color' ? 'A' : ''}</button>
+          {(pop === 'color' ? TEXT_COLORS : ['', ...HL_COLORS]).map((c) => (
+            <button key={c || 'none'} type="button" aria-label={c || 'Remove'} style={pop === 'color' ? { color: c || 'var(--ink-900)' } : { background: c || '#fff' }} onMouseDown={hold} onClick={() => { setPop(''); onFmt(pop === 'color' ? { color: c } : { hl: c }); }}>{pop === 'color' ? (c ? 'A' : '∅') : (c ? '' : '∅')}</button>
           ))}
         </div>
+      )}
+      {pop === 'link' && (
+        <form className="fb-link" onSubmit={(e) => { e.preventDefault(); let v = url.trim(); if (!v) return; if (!/^(https?:\/\/|\/)/i.test(v)) v = 'https://' + v; const s = window.getSelection(); if (saved.current && s) { s.removeAllRanges(); s.addRange(saved.current); } setPop(''); onFmt({ link: v }); }}>
+          <input id="fb-url" autoFocus className="input" placeholder="Paste a link…" value={url} onChange={(e) => setUrl(e.target.value)} />
+          <button type="submit" className="btn btn-primary btn-sm">Add</button>
+        </form>
       )}
     </div>
   );

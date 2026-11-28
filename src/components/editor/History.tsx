@@ -121,6 +121,9 @@ function PreviewBlock({ b }: { b: PageBlock }) {
     case 'callout': return <p className="callout"><span>✦</span>{renderInline(t)}</p>;
     case 'divider': return <hr className="divider" />;
     case 'text': return <p className="hp-p">{renderInline(t)}</p>;
+    case 'toggle': return <p className="hp-p">▸ {renderInline(t)}</p>;
+    case 'code': return <pre className="hp-p" style={{ whiteSpace: 'pre-wrap', fontFamily: 'ui-monospace, Menlo, monospace' }}>{t}</pre>;
+    case 'table': return <p className="small muted">[table] {(b.content.cells ?? []).map((r) => r.join(' | ')).join(' / ').slice(0, 120)}</p>;
     default: return <p className="small muted">[{b.type}] {b.content.title ?? ''}</p>;
   }
 }

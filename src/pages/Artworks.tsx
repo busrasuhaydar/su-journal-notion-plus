@@ -1,4 +1,5 @@
 // Eserler: envanter (galeri + liste), eser kartı, orijinallik sertifikası ve sergi fiyat listesi (yazdırılabilir).
+import { DbPage, DbToggle, useDbMode } from '../components/db/DbSwitch';
 import { DragList, DragRow, SortPicker, sortList, useListPrefs, useReorder } from '../lib/listSort';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -22,6 +23,7 @@ export default function ArtworksPage() {
 }
 
 function ArtworkList() {
+  const [dbOn, toggleDb] = useDbMode('artworks');
   const arts = useArtworks();
   const projects = useProjects();
   const nav = useNavigate();
@@ -49,9 +51,10 @@ function ArtworkList() {
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const priceList = () => { const ids = sel.size ? [...sel] : list.map((a) => a.id); nav(`/print/price-list?ids=${ids.join(',')}`); };
 
+  if (dbOn) return <DbPage title="Artworks" entity="artwork" toggle={toggleDb} />;
   return (
     <>
-      <PageHead title="Artworks">
+      <PageHead title="Artworks"><DbToggle on={false} toggle={toggleDb} />
         <button type="button" className="btn btn-glass" onClick={priceList} disabled={!list.length}><Printer size={15} />Price list{sel.size ? ` (${sel.size})` : ''}</button>
         <button type="button" className="btn btn-primary" onClick={create}><Plus size={15} />New artwork</button>
       </PageHead>

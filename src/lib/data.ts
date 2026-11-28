@@ -68,6 +68,8 @@ const TABLE_KEYS: Record<string, string[][]> = {
   application_kit: [['kit']],
   tags: [['tags']],
   tag_links: [['tags']],
+  property_defs: [['propdefs']],
+  saved_views: [['views']],
 };
 export function useRealtime(enabled: boolean) {
   const qc = useQueryClient();

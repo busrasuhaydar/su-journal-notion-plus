@@ -1,4 +1,5 @@
 // Exhibitions & Opportunities: başvuru hattı, duyurudan otomatik kayıt, hazırlık planı ve hatırlatıcılar.
+import { DbPage, DbToggle, useDbMode } from '../components/db/DbSwitch';
 import { DragList, DragRow, SortPicker, sortList, useListPrefs, useReorder } from '../lib/listSort';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -28,6 +29,7 @@ export default function OpportunitiesPage() {
 }
 
 function OpportunityList() {
+  const [dbOn, toggleDb] = useDbMode('opportunities');
   const opps = useOpportunities();
   const dates = useOppDates();
   const nav = useNavigate();
@@ -64,9 +66,10 @@ function OpportunityList() {
     );
   };
 
+  if (dbOn) return <DbPage title="Exhibitions & Opportunities" entity="opportunity" toggle={toggleDb} />;
   return (
     <>
-      <PageHead title="Exhibitions & Opportunities">
+      <PageHead title="Exhibitions & Opportunities"><DbToggle on={false} toggle={toggleDb} />
         <div className="seg"><button type="button" className={view === 'pipe' ? 'on' : ''} onClick={() => setView('pipe')}>Application pipeline</button><button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>List</button></div>
         <button type="button" className="btn btn-glass" onClick={() => setIntake(true)}><Plus size={15} />Add manually</button>
         <button type="button" className="btn btn-primary" onClick={() => setIntake(true)}><Wand2 size={15} />Add from announcement</button>

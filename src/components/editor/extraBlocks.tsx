@@ -2,7 +2,12 @@
 // ve "/buton" (tıklanınca şablon blokları ya da görev seti ekler).
 import { useEffect, useRef, useState, type PointerEvent as RPE } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Brush, Check, Eraser, MousePointerClick, Pencil, Plus, Trash2, Undo2, X, type Type } from 'lucide-react';
+import { Brush, Check, Eraser, ExternalLink, Grid3x3, MousePointerClick, Pencil, Plus, RefreshCw, Rows3, Columns3, Table2, Trash2, Undo2, X, type Type } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { useAllPages, pageHref, useProjects } from '../../lib/data';
+import { useNavigate } from 'react-router-dom';
+import { DatabaseView } from '../db/Database';
+import { ENTITIES, ENTITY_LIST, type EntityType } from '../../lib/props';
 import type { BlockType, PageBlock } from '../../lib/types';
 import { uploadFile, useFiles } from '../../lib/data';
 import { supabase } from '../../lib/supabase';
@@ -13,16 +18,25 @@ import { splitLines } from './blockParts';
 export const EXTRA_BLOCKS: [BlockType, string, typeof Type, string][] = [
   ['drawing', 'Drawing', Brush, 'drawing draw sketch pen çizim'],
   ['button', 'Button', MousePointerClick, 'button template tasks buton şablon'],
+  ['table', 'Table', Grid3x3, 'table grid rows columns cells tablo'],
+  ['synced', 'Synced block', RefreshCw, 'synced mirror sync live copy paste senkron'],
+  ['view', 'Database view', Table2, 'database table board kanban calendar gallery view list veritabanı tablo pano'],
 ];
 export function extraSlash(t: BlockType): Partial<PageBlock['content']> | null {
   if (t === 'drawing') return { strokes: [], w: 800, h: 500 };
   if (t === 'button') return { label: '', action: { kind: 'tasks', lines: '' } };
+  if (t === 'view') return { entity: null, view_id: null };
+  if (t === 'table') return { cells: [['', ''], ['', ''], ['', '']], header: true };
+  if (t === 'synced') { let ref: string | undefined; try { ref = localStorage.getItem('su:synced') ?? undefined; } catch { /* yok */ } return { ref }; }
   return null;
 }
 export interface ExtraProps { b: PageBlock; onChange: (patch: Partial<PageBlock>) => void; pageId: string; projectId: string | null; insertBlocks?: (bs: { type: BlockType; text: string; checked?: boolean }[]) => void }
 export function ExtraBlock(p: ExtraProps) {
   if (p.b.type === 'drawing') return <DrawingBlock {...p} />;
   if (p.b.type === 'button') return <ButtonBlock {...p} />;
+  if (p.b.type === 'view') return <ViewBlock {...p} />;
+  if (p.b.type === 'table') return <TableBlock {...p} />;
+  if (p.b.type === 'synced') return <SyncedBlock {...p} />;
   return null;
 }
 
@@ -147,6 +161,94 @@ function ButtonBlock({ b, onChange, projectId, insertBlocks }: ExtraProps) {
     <div className="row btn-block">
       <button type="button" className="btn btn-primary" onClick={run} disabled={busy}><Plus size={15} />{b.content.label}</button>
       <button type="button" className="btn btn-ghost btn-sm icon-only" aria-label="Edit button" title="Edit button" onClick={() => setEdit(true)}><Pencil size={13} /></button>
+    </div>
+  );
+}
+
+// ── Veritabanı görünümü: görev/eser/fırsat/kişi/proje/fikir listesini sayfanın içine gömer ──
+function ViewBlock({ b, onChange }: ExtraProps) {
+  const e = b.content.entity as EntityType | null | undefined;
+  if (!e || !ENTITIES[e]) return (
+    <div className="db-pick">
+      <span className="small muted"><Table2 size={14} /> Which list should this view show?</span>
+      <div className="row">{ENTITY_LIST.map((x) => <button key={x.type} type="button" className="chip" onClick={() => onChange({ content: { ...b.content, entity: x.type, view_id: null } })}><x.Icon size={13} />{x.plural}</button>)}</div>
+    </div>
+  );
+  const Icon = ENTITIES[e].Icon;
+  return (
+    <DatabaseView entity={e} embedded viewId={b.content.view_id} onViewChange={(id) => onChange({ content: { ...b.content, view_id: id } })}
+      title={<h3 className="db-embed-h"><Icon size={16} />{ENTITIES[e].plural}</h3>} />
+  );
+}
+
+// ── Tablo: hücreler content.cells (string[][]), ilk satır başlık olabilir ──
+function TableBlock({ b, onChange }: ExtraProps) {
+  const [cells, setCells] = useState<string[][]>(b.content.cells?.length ? b.content.cells : [['', '']]);
+  useEffect(() => { if (b.content.cells) setCells(b.content.cells); }, [b.content.cells]);
+  const save = (c: string[][]) => onChange({ content: { ...b.content, cells: c } });
+  const put = (c: string[][]) => { setCells(c); save(c); };
+  const cols = Math.max(1, ...cells.map((r) => r.length));
+  const id = b.id.slice(0, 8);
+  return (
+    <div className="tbl-blk">
+      <div className="tbl-scroll">
+        <table className="tbl">
+          <tbody>
+            {cells.map((r, i) => (
+              <tr key={i} className={i === 0 && b.content.header ? 'tbl-h' : ''}>
+                {Array.from({ length: cols }, (_, j) => (
+                  <td key={j}>
+                    <textarea id={`tb-${id}-${i}-${j}`} rows={1} className="tbl-in" value={r[j] ?? ''} aria-label={`Row ${i + 1}, column ${j + 1}`}
+                      onChange={(e) => setCells((c) => c.map((x, a) => (a === i ? Array.from({ length: cols }, (_, k) => (k === j ? e.target.value : x[k] ?? '')) : x)))}
+                      onBlur={() => save(cells)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const nx = document.getElementById(`tb-${id}-${i + 1}-${j}`); if (nx) nx.focus(); else { put([...cells, Array(cols).fill('')]); setTimeout(() => document.getElementById(`tb-${id}-${i + 1}-${j}`)?.focus()); } } }} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="tbl-bar">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => put([...cells, Array(cols).fill('')])}><Rows3 size={13} />Row</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => put(cells.map((r) => [...r, ...Array(Math.max(0, cols - r.length)).fill(''), '']))}><Columns3 size={13} />Column</button>
+        <button type="button" className="btn btn-ghost btn-sm" disabled={cells.length < 2} onClick={() => put(cells.slice(0, -1))}><X size={13} />Last row</button>
+        <button type="button" className="btn btn-ghost btn-sm" disabled={cols < 2} onClick={() => put(cells.map((r) => r.slice(0, cols - 1)))}><X size={13} />Last column</button>
+        <label className="row small" style={{ gap: 6 }}><input id={`tb-${id}-h`} type="checkbox" checked={!!b.content.header} onChange={(e) => onChange({ content: { ...b.content, cells, header: e.target.checked } })} />Header row</label>
+      </div>
+    </div>
+  );
+}
+
+// ── Senkron blok: başka bir bloğun canlı kopyası; burada yazılan kaynağa yazılır (tek kayıt) ──
+function SyncedBlock({ b, onChange }: ExtraProps) {
+  const ref = b.content.ref;
+  const src = useQuery({ queryKey: ['blocks', 'one', ref], enabled: !!ref, queryFn: async () => {
+    const { data, error } = await supabase.from('page_blocks').select('*').eq('id', ref!).maybeSingle(); if (error) throw error; return data as PageBlock | null;
+  } });
+  const pages = useAllPages(); const projects = useProjects(); const nav = useNavigate(); const qc = useQueryClient(); const toast = useToast();
+  const [text, setText] = useState('');
+  useEffect(() => { setText(src.data?.content.text ?? ''); }, [src.data?.content.text]);
+  const tRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { const el = tRef.current; if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } }, [text]);
+  if (!ref) return (
+    <div className="sync-blk empty"><RefreshCw size={14} /><span className="small">Select a block in any page, choose <b>Sync copy</b>, then add a Synced block here.</span>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => { let r: string | null = null; try { r = localStorage.getItem('su:synced'); } catch { /* yok */ } if (r) onChange({ content: { ...b.content, ref: r } }); else toast.ok('Nothing copied yet'); }}><Plus size={13} />Paste copied block</button></div>
+  );
+  const pg = pages.data?.find((p) => p.id === src.data?.page_id);
+  const save = async () => {
+    if (!src.data || text === (src.data.content.text ?? '')) return;
+    const { error } = await supabase.from('page_blocks').update({ content: { ...src.data.content, text } }).eq('id', ref);
+    if (error) toast.fail(error); else qc.invalidateQueries({ queryKey: ['blocks'] });
+  };
+  return (
+    <div className="sync-blk">
+      <div className="sync-head small"><RefreshCw size={12} />Synced{pg ? ` from ${pg.icon ?? '📄'} ${pg.title}` : ''}
+        {pg && <button type="button" className="btn btn-ghost btn-sm" onClick={() => nav(pageHref(pg, projects.data))}><ExternalLink size={12} />Open</button>}</div>
+      {src.isLoading ? <p className="small muted">Loading…</p> : !src.data ? <p className="small muted">The original block was deleted.</p>
+        : typeof src.data.content.text === 'string'
+          ? <textarea ref={tRef} rows={1} className={`block-text ${['h1', 'h2', 'h3'].includes(src.data.type) ? src.data.type : ''}`} value={text} aria-label="Synced text" onChange={(e) => setText(e.target.value)} onBlur={save} />
+          : <p className="small muted">This synced block shows a {src.data.type} block; edit it in the original page.</p>}
     </div>
   );
 }

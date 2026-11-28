@@ -4,6 +4,7 @@ import { ArrowUpLeft } from 'lucide-react';
 import { pageHref, useAllPages, useEntityLinks, useProjects, useTasks } from '../../lib/data';
 import { formatRelative } from '../../lib/dates';
 import { useEditors } from '../Editors';
+import { IncomingItems, useIncoming } from '../db/Incoming';
 
 export function Backlinks({ pageId }: { pageId: string }) {
   const links = useEntityLinks();
@@ -11,6 +12,7 @@ export function Backlinks({ pageId }: { pageId: string }) {
   const projects = useProjects();
   const tasks = useTasks();
   const { openTask } = useEditors();
+  const viaFields = useIncoming('page', pageId);
   const mine = (links.data ?? []).filter((l) => l.to_type === 'page' && l.to_id === pageId);
   const seen = new Set<string>();
   const items = mine.flatMap((l) => {
@@ -28,7 +30,7 @@ export function Backlinks({ pageId }: { pageId: string }) {
   return (
     <div className="backlinks">
       <b className="small">Linked here</b>
-      {items.length ? <div className="bl-list">{items}</div> : <p className="small muted" style={{ margin: '4px 0 0' }}>No pages link here yet. Type <kbd className="kbd">[[</kbd> in any page to link one.</p>}
+      {items.length || viaFields.length ? <div className="bl-list">{items}<IncomingItems target="page" id={pageId} /></div> : <p className="small muted" style={{ margin: '4px 0 0' }}>No pages link here yet. Type <kbd className="kbd">[[</kbd> in any page, or use a Relation property that links to pages.</p>}
     </div>
   );
 }

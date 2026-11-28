@@ -103,7 +103,7 @@ export function ImportSettings() {
     try {
       for (const it of todo) {
         setBusy(`Importing ${++n}/${todo.length} · ${it.title}`);
-        if (it.kind === 'page') { const id = await createPage(it.title, null, Date.now() / 1e6 + n); await writeBlocks(id, it, it.blocks ?? []); continue; }
+        if (it.kind === 'page') { const id = await createPage(it.title, null, Math.floor(Date.now() / 1000) + n); await writeBlocks(id, it, it.blocks ?? []); continue; }
         const [head, ...data] = it.rows!;
         const ti = Math.max(0, head.findIndex((h) => /^(name|title|ad|başlık|baslik|task|görev)$/i.test(h.trim())));
         if (it.as === 'tasks') {
@@ -118,7 +118,7 @@ export function ImportSettings() {
           });
           for (let i = 0; i < rows.length; i += 200) { const { error } = await supabase.from('tasks').insert(rows.slice(i, i + 200)); if (error) throw error; }
         } else if (it.as === 'collection') {
-          const parent = await createPage(it.title, null, Date.now() / 1e6 + n);
+          const parent = await createPage(it.title, null, Math.floor(Date.now() / 1000) + n);
           let k = 0;
           for (const r of data) {
             if (!r[ti]?.trim()) continue;
@@ -126,7 +126,7 @@ export function ImportSettings() {
             await writeBlocks(child, it, head.map((h, c) => (c !== ti && r[c]?.trim() ? { type: 'text' as const, text: `**${h}:** ${r[c].trim()}` } : null)).filter(Boolean) as DraftBlock[]);
           }
         } else {
-          const id = await createPage(it.title, null, Date.now() / 1e6 + n);
+          const id = await createPage(it.title, null, Math.floor(Date.now() / 1000) + n);
           await writeBlocks(id, it, data.map((r) => ({ type: 'bullet' as const, text: head.map((h, c) => (r[c]?.trim() ? `${c === ti ? '' : h + ': '}${r[c].trim()}` : '')).filter(Boolean).join(' · ') })));
         }
       }

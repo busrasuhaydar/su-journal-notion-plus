@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent as RCE, type KeyboardEvent as RKE, type ReactNode, type TouchEvent as RTE } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragMoveEvent } from '@dnd-kit/core';
-import { CheckSquare, Code2, FileText, GripVertical, Heading1, Heading2, Heading3, ImagePlus, Link2, List, ListChecks, ListOrdered, ListTodo, Minus, Paperclip, Plus, Quote, Sparkle, Trash2, Type, X, Copy, Palette, Repeat2, CalendarClock } from 'lucide-react';
+import { CheckSquare, Code2, FileText, GripVertical, Heading1, Heading2, Heading3, ImagePlus, Link2, List, ListChecks, ListOrdered, ListTodo, Minus, Paperclip, Plus, Quote, Sparkle, Trash2, Type, X, Copy, Palette, Repeat2, CalendarClock, ChevronRight, Terminal, FilePlus2, FolderInput, RefreshCw } from 'lucide-react';
 import { addToGallery, uploadFile, useFiles, usePageBlocks, useProfile, useSignedUrl, useTasks } from '../../lib/data';
 import { keepaliveUpsert, supabase } from '../../lib/supabase';
 import type { BlockType, FileRec, Page, PageBlock } from '../../lib/types';
@@ -15,33 +15,37 @@ import { TaskRow } from '../TaskRow';
 import { Dialog, useToast } from '../ui';
 import { MediaSources, Thumb } from '../Media';
 import { useProjectGallery } from '../../pages/project/Gallery';
-import { HAS_MARKUP, PAGE_TOKEN, renderInline } from './inline';
-import { BG_COLORS, BlockTools, EmbedBlock, FormatBubble, PasteChoice, PlusMenu, TEXT_COLORS, splitLines, type Fmt, type Preset } from './blockParts';
+import { PAGE_TOKEN } from './inline';
+import { BG_COLORS, BlockTools, EmbedBlock, FormatBubble, PasteChoice, TEXT_COLORS, splitLines, type Fmt, type Preset } from './blockParts';
 import { parseDateText, type ParsedDate } from '../../lib/dateParse';
 import { toInstant } from '../../lib/dates';
 import { EXTRA_BLOCKS, ExtraBlock, extraSlash, type ExtraProps } from './extraBlocks';
+import { RichText, areaEd, type Ed } from './RichText';
+import { COLOR_RESET, toggleCode } from './rich';
+import { EditorBar, QuickPicks, InsertMenu, SHORTCUT_TYPES, useEditorPrefs, type Fmt2, type BarState } from './toolbar';
 
 export type PageLite = Pick<Page, 'id' | 'title' | 'icon' | 'parent_id' | 'project_id'> & { journal_day?: string | null };
 export type Op = { before: PageBlock | null; after: PageBlock | null };
 type PickType = 'image' | 'file' | 'task' | 'page';
 type DropPos = 'before' | 'after' | 'left' | 'right';
 
-const TEXT_TYPES: BlockType[] = ['text', 'h1', 'h2', 'h3', 'bullet', 'numbered', 'todo', 'quote', 'callout'];
+const TEXT_TYPES: BlockType[] = ['text', 'h1', 'h2', 'h3', 'bullet', 'numbered', 'todo', 'quote', 'callout', 'toggle', 'code'];
 const isText = (t: BlockType) => TEXT_TYPES.includes(t);
 export const BLOCK_MENU: [BlockType, string, typeof Type, string][] = [
   ['text', 'Text', Type, 'paragraph plain'], ['h1', 'Heading 1', Heading1, 'title h1 #'], ['h2', 'Heading 2', Heading2, 'subtitle h2 ##'], ['h3', 'Heading 3', Heading3, 'h3 ###'],
   ['bullet', 'Bulleted list', List, 'bullet ul -'], ['numbered', 'Numbered list', ListOrdered, 'numbered ol 1.'], ['todo', 'To do', CheckSquare, 'todo check []'],
-  ['quote', 'Quote', Quote, 'quote >'], ['callout', 'Callout', Sparkle, 'callout note'], ['divider', 'Divider', Minus, 'divider hr ---'],
+  ['quote', 'Quote', Quote, 'quote >'], ['callout', 'Callout', Sparkle, 'callout note'],
+  ['toggle', 'Toggle', ChevronRight, 'toggle collapse dropdown accordion details >> açılır'], ['code', 'Code', Terminal, 'code snippet ``` kod'], ['divider', 'Divider', Minus, 'divider hr ---'],
   ['image', 'Image', ImagePlus, 'image photo picture gallery'], ['file', 'File', Paperclip, 'file attachment pdf'], ['link', 'Link card', Link2, 'link url bookmark'],
   ['embed', 'Embed', Code2, 'embed video youtube spotify iframe'],
-  ['task', 'Task', ListTodo, 'task todo'], ['page', 'Page link', FileText, 'page link subpage'],
+  ['task', 'Task', ListTodo, 'task todo'], ['subpage' as BlockType, 'New subpage', FilePlus2, 'subpage new page child alt sayfa'], ['page', 'Page link', FileText, 'page link existing'],
   ...EXTRA_BLOCKS,
 ];
 const MD: [RegExp, BlockType, Partial<PageBlock['content']>?][] = [
-  [/^### /, 'h3'], [/^## /, 'h2'], [/^# /, 'h1'], [/^[-*] /, 'bullet'], [/^1[.)] /, 'numbered'],
+  [/^```/, 'code'], [/^>> /, 'toggle', { collapsed: false }], [/^### /, 'h3'], [/^## /, 'h2'], [/^# /, 'h1'], [/^[-*] /, 'bullet'], [/^1[.)] /, 'numbered'],
   [/^\[ ?\] /, 'todo', { checked: false }], [/^\[x\] /i, 'todo', { checked: true }], [/^> /, 'quote'],
 ];
-const PLACEHOLDER: Partial<Record<BlockType, string>> = { h1: 'Heading 1', h2: 'Heading 2', h3: 'Heading 3', bullet: 'List item', numbered: 'List item', todo: 'To do', quote: 'Quote', callout: 'An important note' };
+const PLACEHOLDER: Partial<Record<BlockType, string>> = { h1: 'Heading 1', h2: 'Heading 2', h3: 'Heading 3', bullet: 'List item', numbered: 'List item', todo: 'To do', quote: 'Quote', callout: 'An important note', toggle: 'Toggle', code: 'Code' };
 
 const toRow = (b: PageBlock) => ({ id: b.id, page_id: b.page_id, type: b.type, content: b.content, file_id: b.file_id, task_id: b.task_id, ref_page_id: b.ref_page_id, position: b.position });
 const uid = () => crypto.randomUUID();
@@ -63,18 +67,24 @@ export function BlockEditor({ pageId, projectId, pages, onOpenPage, onOps, onTex
   const gone = useRef(new Set<string>());
   const saved = useRef(new Map<string, PageBlock>());
   const timer = useRef<number>();
-  const inputs = useRef(new Map<string, HTMLTextAreaElement>());
+  const inputs = useRef(new Map<string, Ed>());
+  const lastFocus = useRef<string | null>(null);
+  const [prefs, setPrefs] = useEditorPrefs();
+  const [fmtSt, setFmtSt] = useState({ b: false, i: false, u: false, s: false, code: false, link: false, hasSel: false });
+  // Yeni alt sayfa: sayfa listesi yenilenince (güncel onOpenPage ile) aç
+  const [openAfter, setOpenAfter] = useState<string | null>(null);
+  useEffect(() => { if (openAfter && pages.some((p) => p.id === openAfter)) { setOpenAfter(null); onOpenPage(openAfter); } }, [openAfter, pages, onOpenPage]);
   const focusReq = useRef<{ id: string; at: number | 'end'; end?: number } | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ at: number } | null>(null);
+  const [menu, setMenu] = useState<{ at: number; replace?: string } | null>(null);
   const [slashSel, setSlashSel] = useState(0);
   const [picker, setPicker] = useState<{ type: PickType; id: string } | null>(null);
   const [mention, setMention] = useState<{ id: string; start: number; end: number; q: string } | null>(null);
   const [mentionSel, setMentionSel] = useState(0);
-  const [selRange, setSelRange] = useState<{ id: string; s: number; e: number } | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const pasteRange = useRef<Range | null>(null);
   const [paste, setPaste] = useState<{ id: string; i: number; url: string; s: number; e: number } | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ id: string; pos: DropPos } | null>(null);
@@ -212,12 +222,13 @@ export function BlockEditor({ pageId, projectId, pages, onOpenPage, onOps, onTex
   apiRef.set(pageId, { flush, applyVersion });
 
   useLayoutEffect(() => {
-    const r = focusReq.current; if (!r) return;
-    const el = inputs.current.get(r.id); if (!el) return;
+    const r = focusReq.current as (typeof focusReq.current & { miss?: number }); if (!r) return;
+    const el = inputs.current.get(r.id);
+    // Hedef bu turda yoksa en fazla 2 tur bekle; geç uygulanan istek imleci yazılan metnin başına atmasın.
+    if (!el) { r.miss = (r.miss ?? 0) + 1; if (r.miss > 2) focusReq.current = null; return; }
     focusReq.current = null;
     el.focus();
-    const at = r.at === 'end' ? el.value.length : r.at;
-    el.setSelectionRange(at, r.end ?? at);
+    el.caret(r.at, r.end);
   });
 
   const textIdx = (from: number, dir: 1 | -1) => { for (let i = from + dir; i >= 0 && i < listRef.current.length; i += dir) if (isText(listRef.current[i].type)) return i; return -1; };
@@ -239,7 +250,7 @@ export function BlockEditor({ pageId, projectId, pages, onOpenPage, onOps, onTex
     let pg: PageLite;
     if (target === 'new') {
       const title = mention.q.trim() || 'Untitled page';
-      const { data, error } = await supabase.from('pages').insert({ title, icon: '📄', project_id: projectId, parent_id: null, position: Date.now() / 1e6 }).select().single();
+      const { data, error } = await supabase.from('pages').insert({ title, icon: '📄', project_id: projectId, parent_id: null, position: Math.floor(Date.now() / 1000) }).select().single();
       if (error) { toast.fail(error); return; }
       pg = data as PageLite; qc.invalidateQueries({ queryKey: ['pages'] });
     } else pg = target;
@@ -258,6 +269,15 @@ export function BlockEditor({ pageId, projectId, pages, onOpenPage, onOps, onTex
     const i = listRef.current.findIndex((b) => b.id === id);
     const cur = listRef.current[i];
     const keep = { indent: cur?.content.indent, row: cur?.content.row, col: cur?.content.col };
+    if ((type as string) === 'subpage') {
+      void (async () => {
+        const { data, error } = await supabase.from('pages').insert({ title: 'Untitled page', icon: '📄', project_id: projectId, parent_id: pageId, position: Math.floor(Date.now() / 1000) }).select().single();
+        if (error) { toast.fail(error); return; }
+        change(id, { type: 'page', ref_page_id: data.id, content: { ...keep, title: '📄 Untitled page' } }, true);
+        await flush(); setOpenAfter(data.id); qc.invalidateQueries({ queryKey: ['pages'] });
+      })();
+      return;
+    }
     if (type === 'divider') { change(id, { type: 'divider', content: { ...keep } }, true); insertAt(i, { type: 'text', content: { row: keep.row, col: keep.col } }); return; }
     if (type === 'link' || type === 'embed') { change(id, { type, content: { ...keep } }, true); return; }
     const extra = extraSlash(type);
@@ -288,48 +308,57 @@ export function BlockEditor({ pageId, projectId, pages, onOpenPage, onOps, onTex
     for (let k = 0; k < 3; k++) add(k, { type: 'callout', content: { text: '' } }, k);
   }
 
-  function onTextChange(b: PageBlock, text: string, caret = text.length) {
-    const m = /\[\[([^\]\n[]{0,40})$/.exec(text.slice(0, caret));
-    setMention(m ? { id: b.id, start: caret - m[0].length, end: caret, q: m[1] } : null);
+  function onTextChange(b: PageBlock, text: string, before = text) {
+    const m = /\[\[([^\]\n[]{0,40})$/.exec(before);
+    const ms = m ? text.lastIndexOf(m[0]) : -1;
+    setMention(m && ms >= 0 ? { id: b.id, start: ms, end: ms + m[0].length, q: m[1] } : null);
     if (b.type === 'text') {
       if (text === '---' || text === '***') { const i = listRef.current.findIndex((x) => x.id === b.id); change(b.id, { type: 'divider', content: {} }, true); insertAt(i, { type: 'text' }); return; }
       for (const [re, type, extra] of MD) {
         if (re.test(text) && !re.test(b.content.text ?? '')) { change(b.id, { type, content: { ...b.content, ...extra, text: text.replace(re, '') } }); focusReq.current = { id: b.id, at: 0 }; return; }
       }
     }
-    const dm = /(^|\s)@([^@\n]{2,32})$/.exec(text.slice(0, caret));
+    const dm = /(^|\s)@([^@\n]{2,32})$/.exec(before);
     const pd = dm ? parseDateText(dm[2]) : null;
-    setDateSug(pd && dm ? { id: b.id, start: caret - dm[2].length - 1, end: caret, p: pd } : null);
+    const ds = dm ? text.lastIndexOf('@' + dm[2]) : -1;
+    setDateSug(pd && dm && ds >= 0 ? { id: b.id, start: ds, end: ds + dm[2].length + 1, p: pd } : null);
     change(b.id, { content: { ...b.content, text } });
   }
 
-  function wrap(el: HTMLTextAreaElement, b: PageBlock, left: string, right: string, placeholder: string) {
-    const s = el.selectionStart, e = el.selectionEnd, v = el.value;
-    const inner = v.slice(s, e) || placeholder;
-    change(b.id, { content: { ...b.content, text: v.slice(0, s) + left + inner + right + v.slice(e) } });
-    focusReq.current = { id: b.id, at: s + left.length, end: s + left.length + inner.length };
+  /** Biçim: seçili metne (yoksa imlecin olduğu yere) uygulanır; zengin alan üzerinde tarayıcı komutlarıyla. */
+  function fmt(f: Fmt2 | Fmt) {
+    const id = focused ?? lastFocus.current; if (!id) return;
+    const ed = inputs.current.get(id); const b = listRef.current.find((x) => x.id === id);
+    if (!ed || !b || !ed.rich) return;
+    if (document.activeElement !== ed.el) {
+      const ws = window.getSelection(); const rg = ws && ws.rangeCount && ed.el.contains(ws.anchorNode) ? ws.getRangeAt(0).cloneRange() : null;
+      ed.focus(); if (rg && ws) { ws.removeAllRanges(); ws.addRange(rg); }
+    }
+    const cmd = (c: string, v?: string, css = false) => { document.execCommand('styleWithCSS', false, css ? 'true' : 'false'); document.execCommand(c, false, v); };
+    if (f === 'b') cmd('bold'); else if (f === 'i') cmd('italic'); else if (f === 'u') cmd('underline'); else if (f === 's') cmd('strikeThrough');
+    else if (f === 'code') toggleCode(ed.el);
+    else if (f === 'unlink') cmd('unlink');
+    else if (f === 'link') { const u = window.prompt('Link address', 'https://'); if (u && u !== 'https://') cmd('createLink', u); }
+    else if (f === 'mention' || f === 'page') { const t = (window.getSelection()?.toString() ?? '').replace(/[\]\n[]/g, ''); document.execCommand('insertText', false, '[[' + t); return; }
+    else if (typeof f === 'object' && 'link' in f) cmd('createLink', f.link);
+    else if (typeof f === 'object' && 'color' in f) cmd('foreColor', f.color || COLOR_RESET, true);
+    else if (typeof f === 'object' && 'hl' in f) { if (f.hl) setPrefs({ lastHl: f.hl }); if (!cmdOk('hiliteColor')) cmd('backColor', f.hl || 'transparent', true); else cmd('hiliteColor', f.hl || 'transparent', true); }
+    ed.normalize();
+    readFmt();
   }
-  function format(f: Fmt) {
-    if (!selRange) return;
-    const b = listRef.current.find((x) => x.id === selRange.id); const el = inputs.current.get(selRange.id);
-    if (!b || !el) return;
-    el.setSelectionRange(selRange.s, selRange.e);
-    if (f === 'b') wrap(el, b, '**', '**', 'bold');
-    else if (f === 'i') wrap(el, b, '*', '*', 'italic');
-    else if (f === 'u') wrap(el, b, '__', '__', 'underline');
-    else if (f === 's') wrap(el, b, '~~', '~~', 'strike');
-    else if (f === 'link') wrap(el, b, '[', '](https://)', 'link');
-    else if (f === 'mention' || f === 'page') {
-      const v = el.value, sel = v.slice(selRange.s, selRange.e).replace(/[\]\n[]/g, '');
-      const text = v.slice(0, selRange.s) + '[[' + sel + v.slice(selRange.e);
-      change(b.id, { content: { ...b.content, text } });
-      const caret = selRange.s + 2 + sel.length;
-      setMention({ id: b.id, start: selRange.s, end: caret, q: sel });
-      focusReq.current = { id: b.id, at: caret };
-    } else if ('color' in f) wrap(el, b, `{c:${f.color}|`, '}', 'text');
-    else wrap(el, b, `{h:${f.hl}|`, '}', 'text');
-    setSelRange(null);
+  const cmdOk = (c: string) => { try { return document.queryCommandSupported(c); } catch { return false; } };
+  /** Araç çubuğundaki etkin durum (kalın mı, seçim var mı…). */
+  function readFmt() {
+    const sel = window.getSelection();
+    const node = sel?.anchorNode ? (sel.anchorNode.nodeType === 1 ? sel.anchorNode as HTMLElement : sel.anchorNode.parentElement) : null;
+    const q = (c: string) => { try { return document.queryCommandState(c); } catch { return false; } };
+    setFmtSt({ b: q('bold'), i: q('italic'), u: q('underline'), s: q('strikeThrough'), code: !!node?.closest('code'), link: !!node?.closest('a'), hasSel: !!sel && !sel.isCollapsed });
   }
+  useEffect(() => {
+    const h = () => { const a = document.activeElement as HTMLElement | null; if (a?.classList.contains('rich')) readFmt(); };
+    document.addEventListener('selectionchange', h);
+    return () => document.removeEventListener('selectionchange', h);
+  });
 
   function indent(id: string, d: 1 | -1) { const b = listRef.current.find((x) => x.id === id); if (b) patchContent(id, { indent: Math.max(0, Math.min(4, (b.content.indent ?? 0) + d)) }); }
   function move(id: string, d: 1 | -1) {
@@ -356,8 +385,9 @@ export function BlockEditor({ pageId, projectId, pages, onOpenPage, onOps, onTex
   }
   const undo = () => document.dispatchEvent(new CustomEvent('su:editor-undo', { detail: pageId }));
 
-  function onKey(e: RKE<HTMLTextAreaElement>, b: PageBlock, i: number) {
-    const el = e.currentTarget, text = el.value, s = el.selectionStart, en = el.selectionEnd, mod = e.metaKey || e.ctrlKey;
+  function onKey(e: RKE<HTMLElement>, b: PageBlock, i: number) {
+    const ed = inputs.current.get(b.id); if (!ed) return;
+    const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
     if (mention && mention.id === b.id) {
       const total = mentionItems.length + 1;
       if (e.key === 'ArrowDown') { e.preventDefault(); setMentionSel((x) => Math.min(x + 1, total - 1)); return; }
@@ -375,28 +405,48 @@ export function BlockEditor({ pageId, projectId, pages, onOpenPage, onOps, onTex
       if (e.key === 'Enter') { e.preventDefault(); choose(slashItems[slashSel][0], b.id); return; }
       if (e.key === 'Escape') { e.preventDefault(); change(b.id, { content: { ...b.content, text: '' } }); return; }
     }
+    // Blok türü kısayolları: ⌘⌥0…9
+    if (mod && e.altKey && SHORTCUT_TYPES[e.code?.replace('Digit', '') ?? '']) { e.preventDefault(); transform(b.id, SHORTCUT_TYPES[e.code.replace('Digit', '')]); return; }
+    if (b.type === 'code') {
+      if (e.key === 'Tab') { e.preventDefault(); const [a, z] = ed.split(); change(b.id, { content: { ...b.content, text: a + '  ' + z } }); focusReq.current = { id: b.id, at: a.length + 2 }; return; }
+      if (e.key === 'Enter' && mod) { e.preventDefault(); insertAt(i, { type: 'text', content: { indent: b.content.indent, row: b.content.row, col: b.content.col } }, 0); return; }
+      if (e.key === 'Enter') return;
+    }
+    if (b.type === 'toggle' && e.key === 'Enter' && mod) { e.preventDefault(); patchContent(b.id, { collapsed: !b.content.collapsed }); return; }
     if (e.key === 'Tab') { e.preventDefault(); indent(b.id, e.shiftKey ? -1 : 1); return; }
-    if (mod && e.key.toLowerCase() === 'b') { e.preventDefault(); wrap(el, b, '**', '**', 'bold'); return; }
-    if (mod && e.key.toLowerCase() === 'i') { e.preventDefault(); wrap(el, b, '*', '*', 'italic'); return; }
-    if (mod && e.key.toLowerCase() === 'u') { e.preventDefault(); wrap(el, b, '__', '__', 'underline'); return; }
-    if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); e.stopPropagation(); wrap(el, b, '[', '](https://)', 'link'); return; }
+    if (ed.rich && mod && !e.altKey) {
+      if (k === 'b') { e.preventDefault(); fmt('b'); return; }
+      if (k === 'i') { e.preventDefault(); fmt('i'); return; }
+      if (k === 'u') { e.preventDefault(); fmt('u'); return; }
+      if (k === 'e') { e.preventDefault(); fmt('code'); return; }
+      if (k === 's' && e.shiftKey) { e.preventDefault(); fmt('s'); return; }
+      if (k === 'h' && e.shiftKey) { e.preventDefault(); fmt({ hl: prefs.lastHl || '#FFF2A8' }); return; }
+      if (k === 'k') { e.preventDefault(); e.stopPropagation(); if (!ed.collapsed()) fmt('link'); return; }
+    }
     if (mod && e.shiftKey && e.key === 'ArrowUp') { e.preventDefault(); move(b.id, -1); return; }
     if (mod && e.shiftKey && e.key === 'ArrowDown') { e.preventDefault(); move(b.id, 1); return; }
+    const text = ed.text();
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      if (['bullet', 'numbered', 'todo', 'quote', 'callout'].includes(b.type) && !text) { change(b.id, { type: 'text' }, true); return; }
-      const before = text.slice(0, s), after = text.slice(en);
-      if (after !== '' || before !== text) change(b.id, { content: { ...b.content, text: before } });
+      if (['bullet', 'numbered', 'todo', 'quote', 'callout', 'toggle'].includes(b.type) && !text) { change(b.id, { type: 'text' }, true); return; }
+      const [before, after] = ed.split();
+      if (b.type === 'toggle') {
+        if (before !== text) change(b.id, { content: { ...b.content, text: before } });
+        if (b.content.collapsed) { let j = i; while (j + 1 < listRef.current.length && (listRef.current[j + 1].content.indent ?? 0) > (b.content.indent ?? 0)) j++; insertAt(j, { type: 'text', content: { text: after, indent: b.content.indent, row: b.content.row, col: b.content.col } }, 0); }
+        else insertAt(i, { type: 'text', content: { text: after, indent: Math.min(4, (b.content.indent ?? 0) + 1), row: b.content.row, col: b.content.col } }, 0);
+        return;
+      }
+      if (before !== text) change(b.id, { content: { ...b.content, text: before } });
       const nextType: BlockType = ['bullet', 'numbered', 'todo'].includes(b.type) ? b.type : 'text';
       insertAt(i, { type: nextType, content: { text: after, indent: b.content.indent, row: b.content.row, col: b.content.col, ...(nextType === 'todo' ? { checked: false } : {}) } }, 0);
       return;
     }
-    if (e.key === 'Backspace' && s === 0 && en === 0) {
+    if (e.key === 'Backspace' && ed.atStart()) {
       if ((b.content.indent ?? 0) > 0) { e.preventDefault(); indent(b.id, -1); return; }
       if (b.type !== 'text') { e.preventDefault(); change(b.id, { type: 'text' }, true); return; }
       const p = textIdx(i, -1);
       if (!text) { e.preventDefault(); if (p >= 0) focusReq.current = { id: listRef.current[p].id, at: 'end' }; void remove(b.id); return; }
-      if (p >= 0 && p === i - 1) {
+      if (p >= 0 && p === i - 1 && listRef.current[p].type !== 'code') {
         e.preventDefault();
         const prev = listRef.current[p], pt = prev.content.text ?? '';
         change(prev.id, { content: { ...prev.content, text: pt + text } }, true);
@@ -405,12 +455,12 @@ export function BlockEditor({ pageId, projectId, pages, onOpenPage, onOps, onTex
       }
       return;
     }
-    if (e.key === 'ArrowUp' && !text.slice(0, s).includes('\n')) { const p = textIdx(i, -1); if (p >= 0) { e.preventDefault(); focusReq.current = { id: listRef.current[p].id, at: 'end' }; setFocused(listRef.current[p].id); } return; }
-    if (e.key === 'ArrowDown' && !text.slice(en).includes('\n')) { const n = textIdx(i, 1); if (n >= 0) { e.preventDefault(); focusReq.current = { id: listRef.current[n].id, at: 0 }; setFocused(listRef.current[n].id); } }
+    if (e.key === 'ArrowUp' && !e.shiftKey && !ed.before().includes('\n')) { const p = textIdx(i, -1); if (p >= 0) { e.preventDefault(); focusReq.current = { id: listRef.current[p].id, at: 'end' }; setFocused(listRef.current[p].id); } return; }
+    if (e.key === 'ArrowDown' && !e.shiftKey && !ed.after().includes('\n')) { const n = textIdx(i, 1); if (n >= 0) { e.preventDefault(); focusReq.current = { id: listRef.current[n].id, at: 0 }; setFocused(listRef.current[n].id); } }
   }
 
   // ── Akıllı yapıştırma ──
-  async function onPaste(e: RCE<HTMLTextAreaElement>, b: PageBlock, i: number) {
+  async function onPaste(e: RCE<HTMLElement>, b: PageBlock, i: number) {
     const cd = e.clipboardData;
     const img = Array.from(cd.files).find((f) => f.type.startsWith('image/'));
     if (img) {
@@ -428,8 +478,9 @@ export function BlockEditor({ pageId, projectId, pages, onOpenPage, onOps, onTex
     const t = cd.getData('text/plain');
     if (/^https?:\/\/\S+$/.test(t.trim())) {
       e.preventDefault();
-      const el = e.currentTarget;
-      setPaste({ id: b.id, i, url: t.trim(), s: el.selectionStart, e: el.selectionEnd });
+      const sel = window.getSelection();
+      pasteRange.current = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+      setPaste({ id: b.id, i, url: t.trim(), s: 0, e: 0 });
       return;
     }
     const lines = splitLines(t);
@@ -454,10 +505,12 @@ export function BlockEditor({ pageId, projectId, pages, onOpenPage, onOps, onTex
       else insertAt(p.i, { type: k === 'card' ? 'link' : 'embed', content: { ...content, row: b.content.row, col: b.content.col } }, null);
       return;
     }
-    const v = b.content.text ?? '';
-    const ins = k === 'link' ? `[${host}](${p.url})` : p.url;
-    change(b.id, { content: { ...b.content, text: v.slice(0, p.s) + ins + v.slice(p.e) } }, true);
-    focusReq.current = { id: b.id, at: p.s + ins.length };
+    const ed = inputs.current.get(b.id); if (!ed) return;
+    ed.focus();
+    const sel = window.getSelection();
+    if (pasteRange.current && sel) { sel.removeAllRanges(); sel.addRange(pasteRange.current); }
+    if (k === 'link') document.execCommand('insertHTML', false, `<a href="${p.url.replace(/"/g, '%22')}">${host.replace(/</g, '')}</a>\u200B`);
+    else document.execCommand('insertText', false, p.url);
   }
 
   // ── Sürükle-bırak (dnd-kit): parlayan çizgi, kenara gelince "yan yana koy" ──
@@ -521,6 +574,27 @@ export function BlockEditor({ pageId, projectId, pages, onOpenPage, onOps, onTex
     duplicate: () => { [...picked].forEach((id) => duplicate(id)); setPicked(new Set()); },
     transform: (t: BlockType) => { picked.forEach((id) => transform(id, t)); },
     bg: (c: string) => { picked.forEach((id) => patchContent(id, { bg: c || undefined })); },
+    moveTo: async (target: string) => {
+      await flush();
+      const rows = listRef.current.filter((b) => picked.has(b.id));
+      const { data } = await supabase.from('page_blocks').select('position').eq('page_id', target).order('position', { ascending: false }).limit(1);
+      let pos = (data?.[0]?.position ?? 0) + 1;
+      for (const b of rows) {
+        const { row: _r, col: _c, ...rest } = b.content; void _r; void _c;
+        const { error } = await supabase.from('page_blocks').update({ page_id: target, position: pos++, content: rest }).eq('id', b.id);
+        if (error) { toast.fail(error); return; }
+        gone.current.add(b.id); saved.current.delete(b.id); dirty.current.delete(b.id);
+      }
+      setList(listRef.current.filter((b) => !picked.has(b.id))); normalizeRows(); setPicked(new Set());
+      qc.invalidateQueries({ queryKey: ['blocks', target] });
+      toast.ok(`${rows.length} block${rows.length === 1 ? '' : 's'} moved to “${pages.find((p) => p.id === target)?.title ?? 'page'}”`);
+    },
+    syncCopy: () => {
+      const id = [...picked][0]; if (!id) return;
+      try { localStorage.setItem('su:synced', id); } catch { /* yok */ }
+      toast.ok('Copied. Type “/Synced block” in any page to paste a live copy');
+      setSelecting(false); setPicked(new Set());
+    },
   };
 
   const row = (b: PageBlock) => {
@@ -534,15 +608,17 @@ export function BlockEditor({ pageId, projectId, pages, onOpenPage, onOps, onTex
           onClick={() => { if (!isText(b.type)) setActive(b.id); }}>
           {isText(b.type)
             ? <TextBlock b={b} n={nums.get(b.id) ?? 0} onOpenPage={onOpenPage}
-                register={(el) => { if (el) inputs.current.set(b.id, el); else inputs.current.delete(b.id); }}
-                onChange={(t, c) => onTextChange(b, t, c)} onKeyDown={(e) => onKey(e, b, i)} titleOf={titleOf} onPaste={(e) => onPaste(e, b, i)}
-                onSelect={(s, e) => setSelRange(s !== e ? { id: b.id, s, e } : null)}
-                onFocus={() => { setFocused(b.id); setActive(null); }} onBlur={() => { void flush(); setTimeout(() => { setFocused((f) => (f === b.id ? null : f)); setMention((m) => (m?.id === b.id ? null : m)); setSelRange((r) => (r?.id === b.id && document.activeElement !== inputs.current.get(b.id) ? null : r)); }, 180); }}
-                onCheck={(c) => change(b.id, { content: { ...b.content, checked: c } }, true)} />
-            : <MediaBlock b={b} projectId={projectId} onChange={(patch) => change(b.id, patch, true)} onOpenPage={onOpenPage} onPick={() => setPicker({ type: b.type === 'file' ? 'file' : 'image', id: b.id })} pageId={pageId}
+                register={(el) => { if (el) inputs.current.set(b.id, el); else if (inputs.current.get(b.id)?.el && !inputs.current.get(b.id)!.el.isConnected) inputs.current.delete(b.id); }}
+                onChange={(t, before) => onTextChange(b, t, before)} onKeyDown={(e) => onKey(e, b, i)} titleOf={titleOf} onPaste={(e) => onPaste(e, b, i)}
+                onFocus={() => { setFocused(b.id); lastFocus.current = b.id; setActive(null); }} onBlur={() => { void flush(); setTimeout(() => { if (document.activeElement === inputs.current.get(b.id)?.el) return; setFocused((f) => (f === b.id ? null : f)); setMention((m) => (m?.id === b.id ? null : m)); }, 180); }}
+                onCheck={(c) => change(b.id, { content: { ...b.content, checked: c } }, true)} onToggle={() => patchContent(b.id, { collapsed: !b.content.collapsed })} />
+            : <MediaBlock b={b} liveTitle={b.ref_page_id ? (() => { const pg = pages.find((x) => x.id === b.ref_page_id); return pg ? `${pg.icon ?? '📄'} ${pg.title || 'Untitled'}` : undefined; })() : undefined} projectId={projectId} onChange={(patch) => change(b.id, patch, true)} onOpenPage={onOpenPage} onPick={() => setPicker({ type: b.type === 'file' ? 'file' : 'image', id: b.id })} pageId={pageId}
                 insertBlocks={(bs) => { let at = i; bs.forEach((x) => { insertAt(at, { type: x.type, content: { text: x.text, ...(x.type === 'todo' ? { checked: !!x.checked } : {}), row: b.content.row, col: b.content.col } }, null); at++; }); }} />}
         </div>
-        {selRange?.id === b.id && focused === b.id && !mention && <FormatBubble onFmt={format} />}
+        {focused === b.id && fmtSt.hasSel && !mention && prefs.bubble !== false && b.type !== 'code' && <FormatBubble onFmt={fmt} />}
+        {focused === b.id && b.type === 'text' && !(b.content.text ?? '') && !slashItems.length && prefs.quick !== false && (
+          <QuickPicks menu={BLOCK_MENU} onPick={(t) => choose(t, b.id)} onMore={() => setMenu({ at: i, replace: b.id })} />
+        )}
         {paste?.id === b.id && <PasteChoice url={paste.url} onPick={pasteAs} />}
         {slashItems.length > 0 && focused === b.id && (
           <div className="block-menu" role="listbox" aria-label="Blocks">
@@ -562,8 +638,12 @@ export function BlockEditor({ pageId, projectId, pages, onOpenPage, onOps, onTex
             <button type="button" role="option" aria-selected className="on" onMouseDown={(e) => { e.preventDefault(); void acceptDate(); }}><CalendarClock size={15} />{dateSug.p.label} · Enter</button>
           </div>
         )}
-        {menu?.at === i && <PlusMenu menu={BLOCK_MENU} recent={recent} onPick={(t) => chooseInsert(t, i)} onPreset={(p) => preset(p, i)} onClose={() => setMenu(null)} />}
-        {cur === b.id && !selecting && !slashItems.length && !mention && (
+        {menu?.at === i && (
+          <PlusPop onClose={() => setMenu(null)}>
+            <InsertMenu menu={BLOCK_MENU} recent={recent} onPick={(t) => { const r = menu.replace; setMenu(null); if (r) choose(t, r); else chooseInsert(t, i); }} onPreset={(p) => preset(p, i)} />
+          </PlusPop>
+        )}
+        {cur === b.id && !selecting && !slashItems.length && !mention && (!isText(b.type) || prefs.toolbar === false) && (
           <BlockTools menu={BLOCK_MENU} canText={isText(b.type)} a={{
             transform: (t) => transform(b.id, t), color: (c) => patchContent(b.id, { color: c || undefined }), bg: (c) => patchContent(b.id, { bg: c || undefined }),
             indent: (d) => indent(b.id, d), move: (d) => move(b.id, d), columns: () => columns(b.id), duplicate: () => duplicate(b.id),
@@ -575,13 +655,31 @@ export function BlockEditor({ pageId, projectId, pages, onOpenPage, onOps, onTex
   };
 
   // Ardışık aynı satırdaki bloklar yan yana (sütunlar)
+  const hidden = new Set<string>();
+  { let lvl: number | null = null; for (const b of list) { const ind = b.content.indent ?? 0; if (lvl !== null && ind > lvl && !b.content.row) { hidden.add(b.id); continue; } lvl = b.type === 'toggle' && b.content.collapsed ? ind : null; } }
   const segs: PageBlock[][] = [];
   for (const b of list) { const last = segs[segs.length - 1]; if (b.content.row && last && last[0].content.row === b.content.row) last.push(b); else segs.push([b]); }
 
   return (
-    <div className={`blocks${selecting ? ' selecting' : ''}`} onClick={(e) => { if (!(e.target as HTMLElement).closest('.block-body, .bt-bar, .bt-pop')) setActive(null); }}>
+    <div className={`blocks${selecting ? ' selecting' : ''} ed-f-${prefs.font ?? 'sans'} ed-s-${prefs.size ?? 'm'} ed-sp-${prefs.spacing ?? 'cozy'} ed-w-${prefs.width ?? 'wide'}`} onClick={(e) => { if (!(e.target as HTMLElement).closest('.block-body, .bt-bar, .bt-pop, .eb')) setActive(null); }}>
+      {prefs.toolbar !== false && (() => {
+        const tid = focused ?? active ?? lastFocus.current;
+        const tb = tid ? list.find((x) => x.id === tid) : undefined;
+        const st: BarState = { ...fmtSt, type: tb?.type ?? null, isText: !!tb && isText(tb.type) && tb.type !== 'code', hasSel: fmtSt.hasSel && !!focused };
+        const at = tb ? list.indexOf(tb) : list.length - 1;
+        return (
+          <EditorBar st={st} menu={BLOCK_MENU} recent={recent} prefs={prefs} setPrefs={setPrefs}
+            extra={<button type="button" className={`eb-sel${selecting ? ' on' : ''}`} aria-pressed={selecting} onMouseDown={(e) => e.preventDefault()} onClick={() => { setSelecting(!selecting); setPicked(new Set()); }}><ListChecks size={15} /><span>{selecting ? 'Done' : 'Select'}</span></button>}
+            a={{
+              type: (t) => { if (tb) transform(tb.id, t); else chooseInsert(t, list.length - 1); },
+              fmt, blockColor: (c) => tb && patchContent(tb.id, { color: c || undefined }), blockBg: (c) => tb && patchContent(tb.id, { bg: c || undefined }),
+              insert: (t) => { if (tb && tb.type === 'text' && !(tb.content.text ?? '').trim()) choose(t, tb.id); else chooseInsert(t, at); }, preset: (p) => preset(p, at), undo, redo: () => document.dispatchEvent(new CustomEvent('su:editor-redo', { detail: pageId })),
+              indent: (d) => tb && indent(tb.id, d), move: (d) => tb && move(tb.id, d), duplicate: () => tb && duplicate(tb.id), remove: () => { if (tb) { setActive(null); void remove(tb.id); } }, columns: () => tb && columns(tb.id),
+            }} />
+        );
+      })()}
       <div className="blk-top">
-        <button type="button" className={`btn btn-sm ${selecting ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={selecting} onClick={() => { setSelecting(!selecting); setPicked(new Set()); }}><ListChecks size={13} />{selecting ? 'Done' : 'Select'}</button>
+        {prefs.toolbar === false && <button type="button" className={`btn btn-sm ${selecting ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={selecting} onClick={() => { setSelecting(!selecting); setPicked(new Set()); }}><ListChecks size={13} />{selecting ? 'Done' : 'Select'}</button>}
         {selecting && (
           <div className="blk-bulk" role="toolbar" aria-label="Selected blocks">
             <span className="small">{picked.size} selected</span>
@@ -590,14 +688,18 @@ export function BlockEditor({ pageId, projectId, pages, onOpenPage, onOps, onTex
             <button type="button" className="btn btn-ghost btn-sm" disabled={!picked.size} onClick={() => bulk.bg(BG_COLORS[1])}><Palette size={13} />Tint</button>
             <button type="button" className="btn btn-ghost btn-sm" disabled={!picked.size} onClick={() => bulk.bg('')}><X size={13} />Clear tint</button>
             <button type="button" className="btn btn-ghost btn-sm" disabled={!picked.size} onClick={bulk.duplicate}><Copy size={13} />Duplicate</button>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={picked.size !== 1} onClick={bulk.syncCopy} title="Copy as a synced block"><RefreshCw size={13} />Sync copy</button>
+            <label className="btn btn-ghost btn-sm blk-move"><FolderInput size={13} /><select id="blk-move" className="select" value="" disabled={!picked.size} aria-label="Move selected blocks to page" onChange={(e) => { if (e.target.value) void bulk.moveTo(e.target.value); }}>
+              <option value="">Move to…</option>{pages.filter((p) => p.id !== pageId && !p.journal_day).map((p) => <option key={p.id} value={p.id}>{p.icon ?? '📄'} {p.title || 'Untitled'}</option>)}
+            </select></label>
             <button type="button" className="btn btn-ghost btn-sm" disabled={!picked.size} onClick={bulk.remove}><Trash2 size={13} />Delete</button>
           </div>
         )}
       </div>
-      {list.length === 0 && !q.isLoading && <button type="button" className="block-empty" onClick={() => insertAt(-1, { type: 'text' })}><Type size={14} /> Click to start writing · type “/” for blocks</button>}
+      {list.length === 0 && !q.isLoading && <button type="button" className="block-empty" onClick={() => insertAt(-1, { type: 'text' })}><Type size={14} /> Click to start writing · pick blocks from the toolbar or the + button</button>}
       <DndContext sensors={sensors} onDragStart={(e) => setDrag(String(e.active.id))} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={() => { setDrag(null); setDrop(null); }}>
         {segs.map((seg) => {
-          if (!seg[0].content.row) return seg.map(row);
+          if (!seg[0].content.row) return seg.filter((b) => !hidden.has(b.id)).map(row);
           const cols = [...new Set(seg.map((b) => b.content.col ?? 0))].sort((a, b) => a - b);
           return (
             <div key={'row-' + seg[0].content.row} className="blk-cols" style={{ ['--n' as string]: cols.length }}>
@@ -641,41 +743,48 @@ function BlockRow({ b, dragging, drop, selecting, picked, onPick, gutter, del, c
 // Sayfa düzeyinde erişim (geri al/yinele, geçmişten geri yükleme)
 export const apiRef = new Map<string, { flush: () => Promise<void>; applyVersion: (id: string, v: PageBlock | null) => Promise<void> }>();
 
-/** Metin bloğu: düzenlerken textarea, değilken biçimli önizleme (biçim işareti varsa). */
-function TextBlock({ b, n, register, onChange, onKeyDown, onFocus, onBlur, onCheck, onOpenPage, titleOf, onPaste, onSelect }: {
-  titleOf?: (id: string) => string | undefined;
-  b: PageBlock; n: number; register: (el: HTMLTextAreaElement | null) => void; onChange: (t: string, caret: number) => void;
-  onKeyDown: (e: RKE<HTMLTextAreaElement>) => void; onFocus: () => void; onBlur: () => void; onCheck: (c: boolean) => void; onOpenPage: (id: string) => void;
-  onPaste: (e: RCE<HTMLTextAreaElement>) => void; onSelect: (s: number, e: number) => void;
+/** Metin bloğu: yazarken biçimli (zengin) alan; kod blokları düz textarea. */
+function TextBlock({ b, n, register, onChange, onKeyDown, onFocus, onBlur, onCheck, onOpenPage, titleOf, onPaste, onToggle }: {
+  titleOf?: (id: string) => string | undefined; onToggle: () => void;
+  b: PageBlock; n: number; register: (el: Ed | null) => void; onChange: (t: string, before: string) => void;
+  onKeyDown: (e: RKE<HTMLElement>) => void; onFocus: () => void; onBlur: () => void; onCheck: (c: boolean) => void; onOpenPage: (id: string) => void;
+  onPaste: (e: RCE<HTMLElement>) => void;
 }) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
-  const [editing, setEditing] = useState(false);
   const text = b.content.text ?? '';
-  const preview = !editing && HAS_MARKUP.test(text);
-  useLayoutEffect(() => { const el = ref.current; if (el && !preview) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } }, [text, preview, b.type]);
+  useLayoutEffect(() => { const el = ref.current; if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } }, [text, b.type]);
   const cls = `block-text ${['h1', 'h2', 'h3'].includes(b.type) ? b.type : ''} ${b.type === 'todo' && b.content.checked ? 'checked' : ''}`;
-  const sel = (e: { currentTarget: HTMLTextAreaElement }) => onSelect(e.currentTarget.selectionStart, e.currentTarget.selectionEnd);
-  const field = (
-    <div className={`rt${preview ? ' rt-prev' : ''}`}>
-      {preview && <div className={cls} onClick={() => { ref.current?.focus(); }}>{renderInline(text, onOpenPage, titleOf)}</div>}
-      <textarea ref={(el) => { ref.current = el; register(el); }} rows={1} className={cls} value={text} placeholder={PLACEHOLDER[b.type] ?? 'Type “/” for blocks…'}
-        aria-label={PLACEHOLDER[b.type] ?? 'Text'} tabIndex={preview ? -1 : 0} style={b.content.color ? { color: b.content.color } : undefined}
-        onChange={(e) => onChange(e.target.value, e.target.selectionStart)} onKeyDown={onKeyDown} onPaste={onPaste}
-        onSelect={sel} onMouseUp={sel} onKeyUp={sel}
-        onFocus={() => { setEditing(true); onFocus(); }} onBlur={() => { setEditing(false); onBlur(); }} />
-    </div>
-  );
+  const ph = PLACEHOLDER[b.type] ?? 'Write something…';
+  const field = b.type === 'code'
+    ? <textarea ref={(el) => { ref.current = el; register(el ? areaEd(el) : null); }} rows={1} className={cls} value={text} placeholder={ph} aria-label="Code" spellCheck={false}
+        onChange={(e) => onChange(e.target.value, e.target.value.slice(0, e.target.selectionStart))} onKeyDown={onKeyDown} onPaste={onPaste} onFocus={onFocus} onBlur={onBlur} />
+    : <RichText ref={register} value={text} className={cls} placeholder={ph} label={ph} style={b.content.color ? { color: b.content.color } : undefined}
+        titleOf={titleOf} onOpenPage={onOpenPage} onInput={onChange} onKeyDown={onKeyDown} onFocus={onFocus} onBlur={onBlur} onPaste={onPaste} />;
   switch (b.type) {
     case 'bullet': return <div className="li"><span className="li-mark">{['•', '◦', '▪', '•', '◦'][b.content.indent ?? 0]}</span>{field}</div>;
     case 'numbered': return <div className="li"><span className="li-mark">{n}.</span>{field}</div>;
-    case 'todo': return <div className="li"><input id={`td-${b.id}`} type="checkbox" checked={!!b.content.checked} onChange={(e) => onCheck(e.target.checked)} style={{ marginTop: 7 }} aria-label="Done" />{field}</div>;
+    case 'todo': return <div className="li"><input id={`td-${b.id}`} type="checkbox" checked={!!b.content.checked} onChange={(e) => onCheck(e.target.checked)} className="td-check" aria-label="Done" />{field}</div>;
     case 'quote': return <div className="quote">{field}</div>;
     case 'callout': return <div className="callout"><span>✦</span>{field}</div>;
+    case 'toggle': return <div className={`li tgl${b.content.collapsed ? ' closed' : ''}`}><button type="button" className="tgl-btn" aria-expanded={!b.content.collapsed} aria-label={b.content.collapsed ? 'Expand' : 'Collapse'} title={b.content.collapsed ? 'Expand (⌘↵)' : 'Collapse (⌘↵)'} onClick={onToggle}><ChevronRight size={15} /></button>{field}</div>;
+    case 'code': return <div className="code-blk" spellCheck={false}>{field}<span className="code-hint">⌘↵ new block</span></div>;
     default: return field;
   }
 }
 
-function MediaBlock({ b, projectId, onChange, onOpenPage, onPick, pageId, insertBlocks }: { b: PageBlock; projectId: string | null; onChange: (patch: Partial<PageBlock>) => void; onOpenPage: (id: string) => void; onPick: () => void; pageId: string; insertBlocks: ExtraProps['insertBlocks'] }) {
+/** "+" menüsü kabı: dışarı tıklayınca / Esc ile kapanır. */
+function PlusPop({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const h = (e: Event) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const t = setTimeout(() => { document.addEventListener('mousedown', h); document.addEventListener('touchstart', h); document.addEventListener('keydown', k); });
+    return () => { clearTimeout(t); document.removeEventListener('mousedown', h); document.removeEventListener('touchstart', h); document.removeEventListener('keydown', k); };
+  }, [onClose]);
+  return <div className="block-menu plus-menu im-pop" ref={ref} role="menu">{children}</div>;
+}
+
+function MediaBlock({ b, liveTitle, projectId, onChange, onOpenPage, onPick, pageId, insertBlocks }: { b: PageBlock; liveTitle?: string; projectId: string | null; onChange: (patch: Partial<PageBlock>) => void; onOpenPage: (id: string) => void; onPick: () => void; pageId: string; insertBlocks: ExtraProps['insertBlocks'] }) {
   const tasks = useTasks();
   const files = useFiles();
   void projectId;
@@ -693,7 +802,7 @@ function MediaBlock({ b, projectId, onChange, onOpenPage, onPick, pageId, insert
       const t = tasks.data?.find((x) => x.id === b.task_id);
       return t ? <TaskRow task={t} /> : <p className="small muted">The task was deleted.</p>;
     }
-    case 'page': return b.ref_page_id ? <button type="button" className="page-link" onClick={() => onOpenPage(b.ref_page_id!)}><FileText size={14} />{b.content.title ?? 'Page'}</button> : null;
+    case 'page': return b.ref_page_id ? <button type="button" className="page-link" onClick={() => onOpenPage(b.ref_page_id!)}><FileText size={14} />{liveTitle ?? b.content.title ?? 'Page'}</button> : null;
     default: return <ExtraBlock b={b} onChange={onChange} pageId={pageId} projectId={projectId} insertBlocks={insertBlocks} />;
   }
 }

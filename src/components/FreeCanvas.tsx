@@ -190,7 +190,7 @@ export function ContextMenuLayer() {
   const hid = tx?.interactive && ui.hidden_ui?.includes(`${act.rk}|${tx.orig}`);
   const run = (f: () => void) => { setM(null); setTimeout(f, 20); };
   const cv = (kind: CanvasItem['kind']) => run(() => document.dispatchEvent(new CustomEvent('su:add-canvas', { detail: { kind, cx: m!.x, cy: m!.y } })));
-  async function newPage() { const { data, error } = await supabase.from('pages').insert({ title: 'Untitled page', icon: '📄', project_id: null, parent_id: null, position: Date.now() / 1e6 }).select('id').single(); if (error) return toast.fail(error); nav(`/pages/${data.id}`); }
+  async function newPage() { const { data, error } = await supabase.from('pages').insert({ title: 'Untitled page', icon: '📄', project_id: null, parent_id: null, position: Math.floor(Date.now() / 1000) }).select('id').single(); if (error) return toast.fail(error); nav(`/pages/${data.id}`); }
   async function newIdea() { const { error } = await supabase.from('ideas').insert({ title: 'New idea', category: 'art' }); if (error) return toast.fail(error); toast.ok('Idea added'); nav('/ideas'); }
   const W = 232, H = 420;
   const pos = m ? { left: Math.min(m.x, window.innerWidth - W - 8), top: Math.max(8, Math.min(m.y, window.innerHeight - H - 8)) } : undefined;
