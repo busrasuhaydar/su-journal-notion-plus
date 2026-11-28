@@ -68,9 +68,9 @@ export function RecordMenu({ kind, id, title, icon, href, variant = 'btn', after
       if (to && !after) nav(to);
     } catch (x) { toast.fail(x); }
   }
-  const tplKinds: TemplateKind[] | null = kind === 'page' ? (pageList.find((x) => x.id === id)?.journal_day ? ['journal'] : ['page', 'journal']) : kind === 'project' ? ['project'] : kind === 'opportunity' ? ['opportunity'] : kind === 'idea' ? ['idea'] : null;
+  const tplKind: TemplateKind | null = kind === 'page' || kind === 'project' || kind === 'opportunity' || kind === 'idea' ? kind : null;
   async function capture(k: TemplateKind): Promise<Snap> {
-    if (k === 'page' || k === 'journal') return capturePage(id, pageList, { forTemplate: true, withChildren: k === 'page' });
+    if (k === 'page') return capturePage(id, pageList, { forTemplate: true });
     if (k === 'project') { const p = projects.data?.find((x) => x.id === id); if (!p) throw new Error('Project not found.'); return captureProject(p, pageList, { forTemplate: true }); }
     if (k === 'opportunity') return captureOpportunity(id);
     return captureIdea(id);
@@ -91,11 +91,11 @@ export function RecordMenu({ kind, id, title, icon, href, variant = 'btn', after
           {item(CopyPlus, 'Duplicate', onDuplicate)}
           {(kind === 'task' || kind === 'idea' || (kind === 'page' && !pageList.find((x) => x.id === id)?.journal_day)) && item(FolderInput, 'Move to…', () => { setOpen(false); setDlg('move'); })}
           {ref && item(Star, fav.isFav(id) ? 'Remove from favorites' : 'Add to favorites', () => { setOpen(false); fav.toggle(ref); }, fav.isFav(id))}
-          {tplKinds && item(BookmarkPlus, 'Save as template…', () => { setOpen(false); setDlg('template'); })}
+          {tplKind && item(BookmarkPlus, 'Save as template…', () => { setOpen(false); setDlg('template'); })}
         </div>, document.body)}
       <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       {dlg === 'move' && <MoveDialog kind={kind} id={id} title={title} onClose={() => setDlg(null)} onMoved={(h) => { refreshAll(qc); toast.ok('Moved'); after?.({ type: 'moved', href: h }); }} />}
-      {dlg === 'template' && tplKinds && <SaveTemplateDialog kinds={tplKinds} name={title} icon={icon} capture={capture} onClose={() => setDlg(null)} />}
+      {dlg === 'template' && tplKind && <SaveTemplateDialog kind={tplKind} name={title} icon={icon} capture={capture} onClose={() => setDlg(null)} />}
       </span>
     </>
   );

@@ -2,7 +2,7 @@
 // blok editörü, alt sayfalar ve geri bağlantılar. Proje sayfaları ve proje dışı sayfalar ortak kullanır.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as RKE, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { FileDown, ImagePlus, LayoutTemplate, ListTree, Plus, Printer, Redo2, Trash2, Undo2, X } from 'lucide-react';
+import { Check, FileDown, ImagePlus, LayoutTemplate, ListTree, Plus, Printer, Redo2, Trash2, Undo2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { pageToMarkdown, download } from '../../lib/pageExport';
 import { supabase } from '../../lib/supabase';
@@ -19,7 +19,7 @@ import { Backlinks } from './Backlinks';
 import { TagPicker } from '../TagPicker';
 import { RecordMenu } from '../RecordMenu';
 import { TemplatePicker } from '../TemplateUI';
-import { pageSnapOf, type PageSnap } from '../../lib/templates';
+import { pageSnapOf, useTemplateDrafts, type PageSnap } from '../../lib/templates';
 
 export const PAGE_ICONS = ['📄', '💡', '🔍', '🎨', '🗒️', '🛠️', '🏁', '📸', '✨', '📚', '🌸', '🔮'];
 
@@ -34,6 +34,8 @@ export function PageView({ page, pages, projectId, onOpenPage, onCreateChild, ac
   const [heads, setHeads] = useState<PageBlock[]>([]);
   const [coverPick, setCoverPick] = useState(false);
   const [subTpl, setSubTpl] = useState(false);
+  const drafts = useTemplateDrafts();
+  const isDraft = !!drafts.drafts[page.id];
   const undo = useRef<Op[][]>([]), redo = useRef<Op[][]>([]), applying = useRef(false);
   const [, bump] = useState(0);
   const kids = pages.filter((x) => x.parent_id === page.id);
@@ -99,6 +101,13 @@ export function PageView({ page, pages, projectId, onOpenPage, onCreateChild, ac
 
   return (
     <section className="glass panel page-editor" onKeyDownCapture={onKey}>
+      {isDraft && (
+        <div className="tpl-banner" role="status">
+          <LayoutTemplate size={16} /><span><b>Designing a template.</b> Build it like any page; subpages and blocks are all kept.</span>
+          <button type="button" className="btn btn-primary btn-sm" onClick={async () => { try { await apiRef.get(page.id)?.flush(); await drafts.finish(page.id, pages as never, true); toast.ok('Template saved ✦'); navTo('/settings#templates'); } catch (x) { toast.fail(x); } }}><Check size={13} />Save template</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={async () => { try { await drafts.finish(page.id, pages as never, false); navTo('/settings#templates'); } catch (x) { toast.fail(x); } }}><X size={13} />Discard changes</button>
+        </div>
+      )}
       {cover && (
         <div className="pg-cover">
           <Thumb file={cover} />

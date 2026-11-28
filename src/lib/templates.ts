@@ -7,10 +7,13 @@ import { useProfile } from './data';
 import { usePrefsWriter } from './ui';
 import type { BlockType, Page, PageBlock, Project } from './types';
 
-export type TemplateKind = 'page' | 'journal' | 'project' | 'opportunity' | 'idea';
-export const KIND_LABEL: Record<TemplateKind, string> = { page: 'Page', journal: 'Journal day', project: 'Project', opportunity: 'Opportunity', idea: 'Idea' };
-export const KIND_PLURAL: Record<TemplateKind, string> = { page: 'Pages', journal: 'Journal days', project: 'Projects', opportunity: 'Opportunities', idea: 'Ideas' };
-export const KIND_ORDER: TemplateKind[] = ['journal', 'project', 'opportunity', 'idea', 'page'];
+/** Sayfa şablonları evrenseldir: yeni sayfa, alt sayfa, günlük günü, projeye sayfa… her yerde kullanılır. */
+export type TemplateKind = 'page' | 'project' | 'opportunity' | 'idea';
+/** Varsayılan şablon bağlamları: tür + günlük (yeni gün otomatik dolar). */
+export type DefaultKey = TemplateKind | 'journal';
+export const KIND_LABEL: Record<TemplateKind, string> = { page: 'Page', project: 'Project', opportunity: 'Opportunity', idea: 'Idea' };
+export const KIND_PLURAL: Record<TemplateKind, string> = { page: 'Pages & journal', project: 'Projects', opportunity: 'Opportunities', idea: 'Ideas' };
+export const KIND_ORDER: TemplateKind[] = ['page', 'project', 'opportunity', 'idea'];
 
 export interface BlockSnap { type: BlockType; content: PageBlock['content']; file_id?: string | null; task_id?: string | null; ref_page_id?: string | null; child?: number }
 export interface PageSnap { title?: string; icon?: string | null; cover_file_id?: string | null; blocks: BlockSnap[]; children?: PageSnap[] }
@@ -19,7 +22,7 @@ export interface OppSnap { kind?: string; requirements?: string; artwork_require
 export interface IdeaSnap { title?: string; body?: string; category?: string }
 export type Snap = PageSnap | ProjectSnap | OppSnap | IdeaSnap;
 
-export interface Template { id: string; kind: TemplateKind; name: string; icon: string | null; description: string | null; content: Snap; position: number; updated_at?: string; builtin?: boolean }
+export interface Template { id: string; kind: TemplateKind; name: string; icon: string | null; description: string | null; category?: string | null; content: Snap; position: number; updated_at?: string; builtin?: boolean }
 
 // ── Yerleşik şablonlar ────────────────────────────────
 const blk = (type: BlockType, text = '', extra: Partial<PageBlock['content']> = {}): BlockSnap => ({ type, content: { text, ...extra } });
@@ -38,9 +41,9 @@ const PAGE_T: Template[] = [
 const pageBlocks = (id: string): BlockSnap[] => (PAGE_T.find((t) => t.id === id)?.content as PageSnap).blocks;
 const OTHER_T: Template[] = [
   // Günlük
-  { id: 'b:journal:daily', kind: 'journal', name: 'Daily reflection', icon: '🌸', description: 'Priorities, notes and an evening check-in.', position: 1, builtin: true, content: { blocks: [h2('Top 3 today'), todo(''), todo(''), todo(''), h2('Notes'), p(''), h2('Grateful for'), li(''), h2('Evening check-in'), p('What went well? What did I learn?')] } },
-  { id: 'b:journal:morning', kind: 'journal', name: 'Morning pages', icon: '☀️', description: 'Free writing to start the day.', position: 2, builtin: true, content: { blocks: [note('Write without stopping for 10 minutes.'), p(''), h2('Intention for today'), p('')] } },
-  { id: 'b:journal:studio', kind: 'journal', name: 'Studio day', icon: '🎨', description: 'What I made, what blocked me, what is next.', position: 3, builtin: true, content: { blocks: [h2('Working on'), p(''), h2('Progress'), li(''), h2('Blocked by'), li(''), h2('Tomorrow'), todo('')] } },
+  { id: 'b:journal:daily', kind: 'page', category: 'Journal', name: 'Daily reflection', icon: '🌸', description: 'Priorities, notes and an evening check-in.', position: 1, builtin: true, content: { blocks: [h2('Top 3 today'), todo(''), todo(''), todo(''), h2('Notes'), p(''), h2('Grateful for'), li(''), h2('Evening check-in'), p('What went well? What did I learn?')] } },
+  { id: 'b:journal:morning', kind: 'page', category: 'Journal', name: 'Morning pages', icon: '☀️', description: 'Free writing to start the day.', position: 2, builtin: true, content: { blocks: [note('Write without stopping for 10 minutes.'), p(''), h2('Intention for today'), p('')] } },
+  { id: 'b:journal:studio', kind: 'page', category: 'Journal', name: 'Studio day', icon: '🎨', description: 'What I made, what blocked me, what is next.', position: 3, builtin: true, content: { blocks: [h2('Working on'), p(''), h2('Progress'), li(''), h2('Blocked by'), li(''), h2('Tomorrow'), todo('')] } },
   // Projeler
   { id: 'b:project:artwork', kind: 'project', name: 'Artwork project', icon: '🎨', description: 'Ideas → research → production → results.', position: 1, builtin: true, content: {
     icon: '🎨', priority: 'medium',
@@ -65,7 +68,7 @@ export function useTemplates() {
   return useQuery({
     queryKey: ['templates'],
     queryFn: async () => {
-      const { data, error } = await supabase.from('templates').select('id,kind,name,icon,description,content,position,updated_at').is('deleted_at', null).order('position').order('created_at');
+      const { data, error } = await supabase.from('templates').select('id,kind,name,icon,description,category,content,position,updated_at').is('deleted_at', null).order('position').order('created_at');
       if (error) throw error;
       return data as Template[];
     },
@@ -73,34 +76,36 @@ export function useTemplates() {
   });
 }
 /** Bir tür için: kendi şablonların (önce) + yerleşikler. Tablo henüz yoksa yalnız yerleşikler (hata `missing` ile bildirilir). */
-export function useTemplatesFor(kind: TemplateKind) {
+export function useTemplatesFor(kind: TemplateKind, ctx: DefaultKey = kind) {
   const q = useTemplates();
   const profile = useProfile();
-  const defId = profile.data?.ui_prefs?.default_templates?.[kind] ?? null;
+  const defId = profile.data?.ui_prefs?.default_templates?.[ctx] ?? null;
   const mine = (q.data ?? []).filter((t) => t.kind === kind);
-  const builtin = BUILTIN_TEMPLATES.filter((t) => t.kind === kind);
+  // günlük bağlamında günlük şablonları öne çıkar
+  const rank = (t: Template) => (ctx === 'journal' && t.category === 'Journal' ? 0 : 1);
+  const builtin = BUILTIN_TEMPLATES.filter((t) => t.kind === kind).sort((a, b) => rank(a) - rank(b) || a.position - b.position);
   return { mine, builtin, all: [...mine, ...builtin], defId, missing: !!q.error, loading: q.isLoading };
 }
 export function useDefaultTemplate() {
   const write = usePrefsWriter();
   const ui = useProfile().data?.ui_prefs;
   return {
-    get: (kind: TemplateKind) => ui?.default_templates?.[kind] ?? null,
-    set: (kind: TemplateKind, id: string | null) => write((u) => { const d = { ...(u.default_templates ?? {}) }; if (id) d[kind] = id; else delete d[kind]; return { ...u, default_templates: d }; }),
+    get: (kind: DefaultKey) => ui?.default_templates?.[kind] ?? null,
+    set: (kind: DefaultKey, id: string | null) => write((u) => { const d = { ...(u.default_templates ?? {}) }; if (id) d[kind] = id; else delete d[kind]; return { ...u, default_templates: d }; }),
   };
 }
 export function useTemplateMutations() {
   const qc = useQueryClient();
   const refresh = () => qc.invalidateQueries({ queryKey: ['templates'] });
   return {
-    async save(input: { kind: TemplateKind; name: string; icon: string | null; description: string | null; content: Snap }, replaceId?: string) {
-      const row = { kind: input.kind, name: input.name.trim(), icon: input.icon, description: input.description?.trim() || null, content: input.content };
+    async save(input: { kind: TemplateKind; name: string; icon: string | null; description: string | null; category?: string | null; content: Snap }, replaceId?: string) {
+      const row = { kind: input.kind, name: input.name.trim(), icon: input.icon, description: input.description?.trim() || null, category: input.category?.trim() || null, content: input.content };
       const { data, error } = replaceId
         ? await supabase.from('templates').update(row).eq('id', replaceId).select().single()
         : await supabase.from('templates').insert({ ...row, position: Math.floor(Date.now() / 1000) }).select().single();
       if (error) throw error; refresh(); return data as Template;
     },
-    async update(id: string, patch: Partial<Pick<Template, 'name' | 'icon' | 'description' | 'content'>>) {
+    async update(id: string, patch: Partial<Pick<Template, 'name' | 'icon' | 'description' | 'category' | 'content'>>) {
       const { error } = await supabase.from('templates').update(patch).eq('id', id); if (error) throw error; refresh();
     },
     async remove(id: string) {
@@ -226,7 +231,11 @@ export async function applyProject(snap: ProjectSnap, title?: string): Promise<{
 export async function applyJournal(snap: PageSnap, day: string, title: string): Promise<string> {
   const page = await ensureJournalPage(day, title);
   const { count } = await supabase.from('page_blocks').select('id', { count: 'exact', head: true }).eq('page_id', page.id);
-  if (!count) await writeBlocks(page.id, snap.blocks, [], []);
+  if (!count) {
+    const childIds: string[] = [];
+    for (const c of snap.children ?? []) childIds.push(await insertPageTree(c, { project_id: null, parent_id: page.id, position: nextPos() }));
+    await writeBlocks(page.id, snap.blocks, childIds, snap.children);
+  }
   return page.id;
 }
 
@@ -254,9 +263,43 @@ export const summary = (t: Template): string => {
   const c = t.content as PageSnap & ProjectSnap & OppSnap & IdeaSnap;
   const n = (s: PageSnap): number => s.blocks.length + (s.children ?? []).reduce((a, k) => a + n(k), 0);
   const parts: string[] = [];
-  if (t.kind === 'page' || t.kind === 'journal') { parts.push(`${c.blocks?.length ?? 0} blocks`); if (c.children?.length) parts.push(`${c.children.length} subpages`); void n; }
+  if (t.kind === 'page') { parts.push(`${c.blocks?.length ?? 0} blocks`); if (c.children?.length) parts.push(`${c.children.length} subpages`); void n; }
   if (t.kind === 'project') { parts.push(`${c.pages?.length ?? 0} pages`); if (c.tasks?.length) parts.push(`${c.tasks.length} tasks`); }
   if (t.kind === 'opportunity') { if (c.required_docs?.length) parts.push(`${c.required_docs.length} documents`); if (c.tasks?.length) parts.push(`${c.tasks.length} tasks`); }
   if (t.kind === 'idea') parts.push(c.category ? String(c.category) : 'idea');
   return parts.join(' · ') || 'Empty';
 };
+
+// ── Şablonu gerçek editörde tasarla ───────────────────
+/** Şablon içeriği geçici bir sayfada düzenlenir (ui_prefs.template_drafts: sayfa → şablon). */
+export function useTemplateDrafts() {
+  const ui = useProfile().data?.ui_prefs;
+  const write = usePrefsWriter();
+  const qc = useQueryClient();
+  const drafts = ui?.template_drafts ?? {};
+  const setDraft = (pageId: string, tplId: string | null) => write((u) => { const d = { ...(u.template_drafts ?? {}) }; if (tplId) d[pageId] = tplId; else delete d[pageId]; return { ...u, template_drafts: d }; });
+  return {
+    drafts,
+    /** Şablonu geçici sayfaya açar; sayfanın id'sini döndürür. */
+    async open(t: Template): Promise<string> {
+      const c = t.content as PageSnap;
+      const id = await insertPageTree({ ...c, title: t.name, icon: t.icon ?? c.icon ?? '📄', blocks: c.blocks ?? [] }, { project_id: null, parent_id: null });
+      setDraft(id, t.id); qc.invalidateQueries({ queryKey: ['pages'] }); return id;
+    },
+    /** Sayfayı şablona yaz (ad ve simge de sayfadan alınır), geçici sayfayı çöpe at. */
+    async finish(pageId: string, all: PageRow[], keep: boolean) {
+      const tplId = drafts[pageId];
+      if (tplId && keep) {
+        const snap = await capturePage(pageId, all, { forTemplate: true });
+        const { error } = await supabase.from('templates').update({ content: snap, name: (snap.title || 'Template').slice(0, 80), icon: snap.icon ?? null }).eq('id', tplId);
+        if (error) throw error;
+      }
+      const ids = new Set([pageId]); let grew = true;
+      while (grew) { grew = false; for (const p of all) if (p.parent_id && ids.has(p.parent_id) && !ids.has(p.id)) { ids.add(p.id); grew = true; } }
+      const { error } = await supabase.from('pages').update({ deleted_at: new Date().toISOString() }).in('id', [...ids]);
+      if (error) throw error;
+      setDraft(pageId, null);
+      qc.invalidateQueries({ queryKey: ['templates'] }); qc.invalidateQueries({ queryKey: ['pages'] });
+    },
+  };
+}
